@@ -7,6 +7,41 @@ companion lives in `companion/` inside the fork. Design:
 [`companion-app-design.md`](companion-app-design.md). Build plan
 (milestones, tasks, "done when" tests): [`plan.md`](plan.md).
 
+## Now: D1 data completeness (urgent, ahead of everything below)
+
+Found 2026-12-01. Daily step totals run well under Apple's (11/29: 930 vs
+1,329; 11/30: about 2.2k vs 6,142). Every sum metric is affected the same way.
+
+- **Cause 1, HAE date range.** The Health Metrics automation sent
+  **Since Last Sync** windows. Watch samples reach HealthKit late, after the
+  window has moved on, so they are never sent. Ingest stored everything it
+  received. **Fixed by the operator on 2026-12-01: Date range = Default**
+  (previous day + today, re-sent every sync).
+- **Cause 2, bucket anchoring (measured 2026-12-01).** Since Last Sync
+  stamped per-minute buckets relative to each export's start second
+  (`10:42:18`, `08:06:48` …). The first Default payload stamps them on the
+  whole minute (`:00`). Ingest dedups on `(metric, time, source)`, so the
+  old rows and the new ones for the same minute both stay: 11/30 steps now
+  read 2,218 old + 6,274 new. Going forward Default re-sends the same `:00`
+  keys and upserts cleanly; the old off-minute rows from 10/15 on must go
+  (D1b).
+- **Cause 3, per-device sources (iOS 27).** Since 2026-11-30 the export
+  names devices (`Joseph's Apple Watch`, `jPhone`, and
+  `Joseph's Apple Watch|jPhone` for a reading both contributed to), from
+  HAE's *Enable iOS 27 Sources*. **We keep it on**: this is how Apple
+  reports sources now, and we follow Apple rather than work around it. In
+  the first Default payload no minute has more than one source, so the
+  device rows partition the day. The companion still picks one source per
+  day and prefers the merged `''`, so 11/30 shows 131 steps.
+
+| # | Item | When |
+|---|---|---|
+| D1a | **First-class iOS 27 sources:** the merged stream is rebuilt per minute in the read contract (`upstream.samples_by_source`): one source per minute (combined `A\|B` label, then the old unnamed stream, then the first by name), so device minutes add up and R16 still holds. Named sources stay for a source priority. Tests: `tests/integration/test_sources_db.py` | **done** 2026-12-01 |
+| D1b | **Backfill repair:** a manual export of 2026-10-15 → 12-01 (all metrics, minutes, iOS 27 sources) replaced every `metric_samples` row from 10/15 on (207,528 deleted, 237,410 stored; no duplicate minutes, no off-minute rows). Stress and Body Battery re-derived (50 days), analysis re-run, companion refreshed. 11/29 = 1,329 steps, exactly Apple's | **done** 2026-12-01 |
+| D1c | **Gap detection:** flag days whose step buckets cover too few waking hours or have long gaps, in the companion and `healthlog audit` | next |
+| D1d | **Upstream:** issue [anym001/healthlog#147](https://github.com/anym001/healthlog/issues/147) (Since Last Sync drops late Watch data; off-minute buckets don't dedup; proposes an audit check, a period-header warning and a repair CLI) and docs PR [#148](https://github.com/anym001/healthlog/pull/148) (Default, the Since Last Sync warning, iOS 27 sources, check manual exports). Code PRs once the maintainer picks an approach | issue + docs PR open 2026-12-01 |
+| D2 | **Finer detail (Summarize Data off):** raw readings instead of per-minute buckets. Their timestamps are real, so dedup keys are stable. Measure first: payload size of a two-day Default window hourly, and whether upstream's stress, Body Battery and workout parsers accept unbucketed heart rate and steps. Upstream topic if it works | later |
+
 ## How we work
 
 - **Parallel tracks.** Upstream PRs and our own building run at the same

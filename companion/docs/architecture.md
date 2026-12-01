@@ -178,9 +178,19 @@ calendar date you woke up.
 ## Sources
 
 HealthLog can store the same metric from several devices. We never sum
-across sources (R16). HealthLog's merged stream (empty source) wins when
+across overlapping sources (R16). The merged stream (empty source) wins when
 present; otherwise the source with the most samples that day
 (`today.pick_source`).
+
+Since iOS 27, Health Auto Export names the device behind every reading
+(`Watch`, `iPhone`, or `Watch|iPhone` for a reading both contributed to)
+instead of sending one unnamed stream, and the devices take turns minute by
+minute. So the read contract rebuilds the merged stream **one minute at a
+time** (`upstream.samples_by_source`): within each minute it keeps the rows of
+one source, the combined `A|B` label first, then the old unnamed stream, then
+the first by name. Device minutes add up to the day; two sources in the same
+minute never do. The named sources stay available for an explicit per-metric
+source priority. (Roadmap D1a.)
 
 ## Auth
 

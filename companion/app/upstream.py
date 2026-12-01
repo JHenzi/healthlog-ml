@@ -123,6 +123,37 @@ class SourceDay:
     n: int
 
 
+# The merged stream (source ``''``), rebuilt one minute at a time so iOS 27 per-device sources count (D1a).
+# Since iOS 27, HAE names the device behind every reading ("Watch", "iPhone", or "Watch|iPhone" for a reading
+# both contributed to) instead of sending one unnamed stream. The devices take turns minute by minute, so the
+# day's total is spread over several sources and no single source holds it. Within each minute we keep the
+# rows of one source only (R16: overlapping sources are never added up): the combined "A|B" label first, then
+# the old unnamed stream, then the first by name. A minute where an old unnamed row and a device row both sit
+# (one minute exported twice under different labels) therefore counts once. Every reading of the kept source
+# stays, so unsummarized exports (several readings a minute) aren't thinned.
+MERGED_PER_MINUTE = (
+    "SELECT time, metric, '' AS source, qty, vmin, vavg, vmax FROM ("
+    "SELECT s.*, first_value(s.source) OVER (PARTITION BY s.metric, date_trunc('minute', s.time) "
+    "ORDER BY (s.source LIKE '%|%') DESC, (s.source = '') DESC, s.source) AS kept "
+    "FROM public.metric_samples s {where}) ranked WHERE source = kept"
+)
+# Each named source on its own as well, for an explicit per-metric source priority.
+NAMED_SOURCES = (
+    "SELECT time, metric, source, qty, vmin, vavg, vmax FROM public.metric_samples s WHERE s.source <> ''{and_where}"
+)
+
+
+def samples_by_source(where: str = "") -> str:
+    """A ``metric_samples``-shaped subquery: the per-minute merged stream (``''``) plus every named source.
+
+    ``where`` is an optional SQL condition on alias ``s`` (bind parameters are the caller's).
+    """
+    return (
+        f"({MERGED_PER_MINUTE.format(where=f'WHERE {where}' if where else '')} "
+        f"UNION ALL {NAMED_SOURCES.format(and_where=f' AND {where}' if where else '')})"
+    )
+
+
 def _params(zone: ZoneInfo, boundary: dt.time, first: dt.date, last: dt.date) -> dict:
     start, _ = day_bounds(first, zone, boundary)
     _, end = day_bounds(last, zone, boundary)
@@ -135,7 +166,8 @@ def metric_by_source(
     """Per-day, per-source aggregate of one metric (``agg`` is ``sum`` or ``avg``).
 
     Sources are kept apart so the caller can apply a source policy (R16)
-    instead of summing overlapping streams.
+    instead of summing overlapping streams; source ``''`` is the merged stream
+    rebuilt per minute (``samples_by_source``).
     """
     if agg not in ("sum", "avg"):
         raise ValueError(f"unsupported aggregation {agg!r}")
@@ -143,8 +175,7 @@ def metric_by_source(
     rows = db.execute(
         sa.text(
             f"SELECT {day} AS day, source, {agg}(coalesce(vavg, qty)) AS value, count(*) AS n "
-            "FROM public.metric_samples "
-            "WHERE metric = :metric AND time >= :start AND time < :end "
+            f"FROM {samples_by_source('s.metric = :metric AND s.time >= :start AND s.time < :end')} m "
             "GROUP BY 1, 2"
         ),
         {"metric": metric, **_params(zone, boundary, first, last)},
@@ -227,6 +258,8 @@ def registry(db: Session) -> list[dict]:
 def metric_day_rows(db: Session, zone: ZoneInfo, boundary: dt.time, since: dt.date | None = None) -> list[MetricDayRow]:
     """All metrics, per Companion day and source, over the whole history (or from ``since``).
 
+    Source ``''`` is the merged stream rebuilt per minute (``samples_by_source``).
+
     A water sample written for a drink (``WATER_DRINKS``) is reported as ``dietary_water_from_<drink>``.
     """
     day = sql_day_expr("m.time")
@@ -244,12 +277,12 @@ def metric_day_rows(db: Session, zone: ZoneInfo, boundary: dt.time, since: dt.da
     where = ""
     if since is not None:
         params["start"] = day_bounds(since, zone, boundary)[0]
-        where = "WHERE m.time >= :start"
+        where = "s.time >= :start"
     rows = db.execute(
         sa.text(
             f"SELECT {day} AS day, {metric} AS metric, source, sum(qty) AS s, avg(coalesce(vavg, qty)) AS a, "
             "min(coalesce(vmin, vavg, qty)) AS lo, max(coalesce(vmax, vavg, qty)) AS hi, count(*) AS n "
-            f"FROM public.metric_samples m {drinks} {where} GROUP BY 1, 2, 3"
+            f"FROM {samples_by_source(where)} m {drinks} GROUP BY 1, 2, 3"
         ),
         params,
     ).all()
