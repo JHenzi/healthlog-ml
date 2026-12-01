@@ -17,23 +17,30 @@ Found 2026-12-01. Daily step totals run well under Apple's (11/29: 930 vs
   window has moved on, so they are never sent. Ingest stored everything it
   received. **Fixed by the operator on 2026-12-01: Date range = Default**
   (previous day + today, re-sent every sync).
-- **Cause 2, bucket anchoring.** Per-minute buckets are stamped relative to
-  each export's start second (`10:42:18`, `08:06:48` …). Ingest dedups on
-  `(metric, time, source)`, so two exports that overlap but start on
-  different seconds would store the same minute twice. Not yet measured
-  under Default; check the first Default payload.
-- **Cause 3, per-device sources.** On 2026-11-30 the export started naming
-  devices (`Joseph's Apple Watch`, `jPhone`, `Joseph's Apple Watch|jPhone`),
-  most likely HAE's *Enable iOS 27 Sources*. The rows don't overlap in time,
-  but the companion picks one source per day and prefers the merged `''`,
-  so 11/30 shows 131 steps.
+- **Cause 2, bucket anchoring (measured 2026-12-01).** Since Last Sync
+  stamped per-minute buckets relative to each export's start second
+  (`10:42:18`, `08:06:48` …). The first Default payload stamps them on the
+  whole minute (`:00`). Ingest dedups on `(metric, time, source)`, so the
+  old rows and the new ones for the same minute both stay: 11/30 steps now
+  read 2,218 old + 6,274 new. Going forward Default re-sends the same `:00`
+  keys and upserts cleanly; the old off-minute rows from 10/15 on must go
+  (D1b).
+- **Cause 3, per-device sources (iOS 27).** Since 2026-11-30 the export
+  names devices (`Joseph's Apple Watch`, `jPhone`, and
+  `Joseph's Apple Watch|jPhone` for a reading both contributed to), from
+  HAE's *Enable iOS 27 Sources*. **We keep it on**: this is how Apple
+  reports sources now, and we follow Apple rather than work around it. In
+  the first Default payload no minute has more than one source, so the
+  device rows partition the day. The companion still picks one source per
+  day and prefers the merged `''`, so 11/30 shows 131 steps.
 
 | # | Item | When |
 |---|---|---|
-| D1a | **Companion source pick:** when the merged `''` source covers only part of a day and device sources cover the rest, sum the device sources instead of picking one, but only where their samples don't overlap in time, so R16 still holds (`features.pick_metric_value`). Tests on synthetic rows | today |
-| D1b | **Backfill repair:** re-send 2026-10-15 → today, replacing the existing gappy rows in that range (not merging with them), then re-derive stress and Body Battery, re-run the analysis, and refresh the companion. Verify against Apple's totals | today, after the first Default payload is checked |
+| D1a | **First-class iOS 27 sources (top priority):** the daily value is built per minute, not per day: where a minute has one source, take it; where several, take the combined `A\|B` label, then the source priority, so R16 (no summing overlapping sources) still holds. The old merged `''` days keep working. Changes `features.pick_metric_value` and the metric-day query in `upstream.py`; tests on synthetic rows, including a day that switches from `''` to device sources mid-day | today |
+| D1b | **Backfill repair:** a manual export of 2026-10-15 → 11-29 (Default covers the rest), imported after deleting the off-minute (`:ss ≠ 00`) rows from 10/15 on. Same-key `:00` rows are overwritten by the upsert. Then re-derive stress and Body Battery, re-run the analysis, and refresh the companion. Verify against Apple's totals | today; Default payload checked ✓ |
 | D1c | **Gap detection:** flag days whose step buckets cover too few waking hours or have long gaps, in the companion and `healthlog audit` | next |
 | D1d | **Upstream:** ingest that replaces a payload's covered window per metric and source, so overlapping exports can't double count; README says "Standard" where HAE says "Default". Issue first with measured evidence, then a tested PR | after D1b |
+| D2 | **Finer detail (Summarize Data off):** raw readings instead of per-minute buckets. Their timestamps are real, so dedup keys are stable. Measure first: payload size of a two-day Default window hourly, and whether upstream's stress, Body Battery and workout parsers accept unbucketed heart rate and steps. Upstream topic if it works | later |
 
 ## How we work
 
