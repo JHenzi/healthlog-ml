@@ -9,7 +9,8 @@ pure (``assemble``); ``rebuild`` reads through the read contract and replaces
 the cache in one transaction, so new feature definitions apply to all history.
 
 Missing is not zero (R7): a day without data for a feature has no row, never 0.
-Overlapping sources are never summed (R16): one source per metric and day.
+Overlapping sources are never summed (R16): the merged stream, rebuilt one minute at a time from iOS 27's
+per-device sources (``upstream.samples_by_source``), or one explicitly preferred source per metric and day.
 """
 
 from __future__ import annotations

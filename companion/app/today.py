@@ -31,7 +31,8 @@ ABOUT_FRACTION = 0.05
 def pick_source(rows: Iterable[SourceDay]) -> dict[dt.date, float]:
     """One value per day under the source policy (R16): never sum across sources.
 
-    HealthLog's merged stream (empty source) wins when present; otherwise the
+    The merged stream (empty source, rebuilt per minute from per-device sources
+    by ``upstream.samples_by_source``) wins when present; otherwise the
     source with the most samples that day (ties: the larger value, so a partial
     capture never beats a complete one).
     """
