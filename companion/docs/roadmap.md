@@ -7,6 +7,34 @@ companion lives in `companion/` inside the fork. Design:
 [`companion-app-design.md`](companion-app-design.md). Build plan
 (milestones, tasks, "done when" tests): [`plan.md`](plan.md).
 
+## Now: D1 data completeness (urgent, ahead of everything below)
+
+Found 2026-12-01. Daily step totals run well under Apple's (11/29: 930 vs
+1,329; 11/30: about 2.2k vs 6,142). Every sum metric is affected the same way.
+
+- **Cause 1, HAE date range.** The Health Metrics automation sent
+  **Since Last Sync** windows. Watch samples reach HealthKit late, after the
+  window has moved on, so they are never sent. Ingest stored everything it
+  received. **Fixed by the operator on 2026-12-01: Date range = Default**
+  (previous day + today, re-sent every sync).
+- **Cause 2, bucket anchoring.** Per-minute buckets are stamped relative to
+  each export's start second (`10:42:18`, `08:06:48` …). Ingest dedups on
+  `(metric, time, source)`, so two exports that overlap but start on
+  different seconds would store the same minute twice. Not yet measured
+  under Default; check the first Default payload.
+- **Cause 3, per-device sources.** On 2026-11-30 the export started naming
+  devices (`Joseph's Apple Watch`, `jPhone`, `Joseph's Apple Watch|jPhone`),
+  most likely HAE's *Enable iOS 27 Sources*. The rows don't overlap in time,
+  but the companion picks one source per day and prefers the merged `''`,
+  so 11/30 shows 131 steps.
+
+| # | Item | When |
+|---|---|---|
+| D1a | **Companion source pick:** when the merged `''` source covers only part of a day and device sources cover the rest, sum the device sources instead of picking one, but only where their samples don't overlap in time, so R16 still holds (`features.pick_metric_value`). Tests on synthetic rows | today |
+| D1b | **Backfill repair:** re-send 2026-10-15 → today, replacing the existing gappy rows in that range (not merging with them), then re-derive stress and Body Battery, re-run the analysis, and refresh the companion. Verify against Apple's totals | today, after the first Default payload is checked |
+| D1c | **Gap detection:** flag days whose step buckets cover too few waking hours or have long gaps, in the companion and `healthlog audit` | next |
+| D1d | **Upstream:** ingest that replaces a payload's covered window per metric and source, so overlapping exports can't double count; README says "Standard" where HAE says "Default". Issue first with measured evidence, then a tested PR | after D1b |
+
 ## How we work
 
 - **Parallel tracks.** Upstream PRs and our own building run at the same
