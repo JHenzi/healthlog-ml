@@ -5,7 +5,7 @@ set up a machine to work on it, and the work queue in order. Strategy is in
 [`roadmap.md`](roadmap.md), the milestone checklist in [`plan.md`](plan.md),
 risks in [`risks.md`](risks.md), rules in [`../CLAUDE.md`](../CLAUDE.md).
 
-*Last updated 2026-11-25.*
+*Last updated 2026-12-05.*
 
 > **Back from the vacation pause on 2026-10-29.** The notes from the road are in
 > [#45](https://github.com/JHenzi/healthlog-ml/issues/45) (`gh issue view 45 --comments`); what's
@@ -533,6 +533,18 @@ logging alerts are false positives, dismissed with a reason. Still open:
 
 ## 5. Things learned the hard way
 
+- **Deleting from compressed `metric_samples` chunks** (older than 30 days)
+  can fail on TimescaleDB's `max_tuples_decompressed_per_dml_transaction`
+  limit (default 100k). Run
+  `SET timescaledb.max_tuples_decompressed_per_dml_transaction = 0;` first,
+  in the same session (upstream maintainer, #147).
+- **Two named sources in one minute are not duplicates** (upstream
+  maintainer, #147): `Apple Watch` and `Apple Watch|iPhone` split a minute
+  and add up to the unnamed total. Only `''` next to a named source is a
+  double. D1a still keeps one source per minute: on 11/30 adding them gives
+  6,330 steps and one per minute 6,274, against Apple's 6,142, so the data
+  doesn't back changing it yet (9 such step minutes in 5 days). Recheck
+  against more of Apple's daily totals.
 - **HAE timestamps differ by section.** Most sections use `2026-06-15
   12:28:00 +0200`; `stateOfMind` uses ISO `2026-06-15T10:28:00Z`. Our mood
   parser accepts both.
