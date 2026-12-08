@@ -1,10 +1,9 @@
-"""Apple Health State of Mind: parse entries from HealthLog's raw archive and turn them into daily features.
+"""Apple Health State of Mind: copy HealthLog's parsed entries and turn them into daily features.
 
-Until HealthLog stores State of Mind itself (upstream PR #111), we read the
-``stateOfMind`` arrays straight from archived payloads, with a cursor so each
-payload is read once. Entries are deduplicated by HAE's id; a later payload
-carrying the same id (an edit on the phone) wins. Parsing is our own code, not
-HealthLog's (design §8.4), and pure.
+HealthLog parses State of Mind into its own table (upstream PR #111), one row per HAE id; an
+edit on the phone replaces the row. Each refresh copies the whole table into ``mood_entries`` (a few
+entries a day, so re-reading everything is cheap and needs no cursor). Entries are never deleted here:
+HealthLog doesn't delete them either.
 
 Daily features follow "missing is not zero" (R7): label and association
 counts are 0 only on days that have at least one entry; days without entries
@@ -15,7 +14,6 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
@@ -24,101 +22,41 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from . import upstream
-from .models import Setting, StateOfMindEntry
+from .models import StateOfMindEntry
 from .timeutil import local_day
 
 log = logging.getLogger("companion.mood")
 
-CURSOR_KEY = "state_of_mind_cursor"
 
-
-def _aware(value: object) -> dt.datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    text = value.strip()
-    for parse in (dt.datetime.fromisoformat, lambda v: dt.datetime.strptime(v, "%Y-%m-%d %H:%M:%S %z")):
-        try:
-            parsed = parse(text)
-        except ValueError:
-            continue
-        return parsed if parsed.tzinfo is not None else None
-    return None
-
-
-def _strings(value: object) -> list[str]:
-    return [v for v in value if isinstance(v, str) and v] if isinstance(value, list) else []
-
-
-def parse_entry(entry: object) -> dict | None:
-    """One HAE ``stateOfMind`` element → a row dict, or None when it has no usable id or start."""
-    if not isinstance(entry, dict):
-        return None
-    try:
-        hae_id = uuid.UUID(str(entry.get("id")))
-    except ValueError:
-        return None
-    start = _aware(entry.get("start"))
-    if start is None:
-        return None
-    valence = entry.get("valence")
-    valence = float(valence) if isinstance(valence, int | float) and not isinstance(valence, bool) else None
-    if valence is not None and not -1.0 <= valence <= 1.0:
-        valence = None
-    return {
-        "hae_id": hae_id,
-        "start_time": start,
-        "kind": entry.get("kind") if isinstance(entry.get("kind"), str) else None,
-        "valence": valence,
-        "valence_classification": entry.get("valenceClassification")
-        if isinstance(entry.get("valenceClassification"), str)
-        else None,
-        "labels": _strings(entry.get("labels")),
-        "associations": _strings(entry.get("associations")),
-    }
+def _valence(value: float | None) -> float | None:
+    """Apple's valence runs from -1 to 1; anything else is dropped, not clamped."""
+    return value if value is not None and -1.0 <= value <= 1.0 else None
 
 
 @dataclass
 class SyncResult:
-    payloads: int = 0
     entries: int = 0
-    skipped: int = 0
 
 
-def sync_from_raw(db: Session, batch: int = 200) -> SyncResult:
-    """Copy new State of Mind entries from HealthLog's raw archive; advances the cursor. Idempotent."""
-    setting = db.get(Setting, CURSOR_KEY)
-    cursor = int(setting.value.get("payload_id", 0)) if setting else 0
-    result = SyncResult()
-    while True:
-        chunk = upstream.raw_state_of_mind_since(db, cursor, limit=batch)
-        if not chunk:
-            break
-        for raw_id, entries in chunk:
-            result.payloads += 1
-            rows = []
-            for entry in entries or []:
-                row = parse_entry(entry)
-                if row is None:
-                    result.skipped += 1
-                    continue
-                rows.append({**row, "payload_id": raw_id})
-            # Last occurrence wins within a payload, like across payloads.
-            by_id = {r["hae_id"]: r for r in rows}
-            for row in by_id.values():
-                stmt = pg_insert(StateOfMindEntry).values(row)
-                stmt = stmt.on_conflict_do_update(
-                    index_elements=["hae_id"], set_={k: stmt.excluded[k] for k in row if k != "hae_id"}
-                )
-                db.execute(stmt)
-            result.entries += len(by_id)
-            cursor = raw_id
-    if setting is None:
-        db.add(Setting(key=CURSOR_KEY, value={"payload_id": cursor}))
-    else:
-        setting.value = {"payload_id": cursor}
-    if result.skipped:
-        log.warning("state of mind: %d entries without a usable id/start skipped", result.skipped)
-    return result
+def sync_from_upstream(db: Session) -> SyncResult:
+    """Upsert every State of Mind entry HealthLog holds into ``mood_entries``. Idempotent."""
+    rows = upstream.state_of_mind_rows(db)
+    for r in rows:
+        row = {
+            "hae_id": r.hae_id,
+            "start_time": r.start_time,
+            "kind": r.kind,
+            "valence": _valence(r.valence),
+            "valence_classification": r.valence_classification,
+            "labels": list(r.labels),
+            "associations": list(r.associations),
+        }
+        stmt = pg_insert(StateOfMindEntry).values(row)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["hae_id"], set_={k: stmt.excluded[k] for k in row if k != "hae_id"}
+        )
+        db.execute(stmt)
+    return SyncResult(entries=len(rows))
 
 
 # --- daily features (pure) -------------------------------------------------

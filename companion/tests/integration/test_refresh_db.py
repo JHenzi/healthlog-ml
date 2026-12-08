@@ -1,4 +1,4 @@
-"""M2 end to end: seed metric settings, sync State of Mind from the raw archive, rebuild daily features."""
+"""M2 end to end: seed metric settings, copy State of Mind from HealthLog, rebuild daily features."""
 
 from __future__ import annotations
 
@@ -19,30 +19,30 @@ ID_A = "2D4F6A8C-0E1B-4C3D-8E5F-7A9B1C3D5E7F"
 ID_B = "9E8D7C6B-5A4F-4E3D-9C2B-1A0F9E8D7C6B"
 
 
-def _som(hae_id: str, start: str, valence: float, labels: list[str]) -> dict:
-    return {
-        "id": hae_id,
-        "kind": "momentary_emotion",
-        "start": start,
-        "end": start,
-        "valence": valence,
-        "valenceClassification": "neutral",
-        "labels": labels,
-        "associations": ["work"],
-    }
+def add_payload(conn) -> None:
+    """A stored payload: what tells the Companion that new data arrived (its content is never read)."""
+    body = json.dumps({"data": {"n": str(uuid.uuid4())}}).encode()
+    conn.execute(
+        text("INSERT INTO raw_ingest (payload, content_hash) VALUES (CAST(:p AS jsonb), :h)"),
+        {"p": body.decode(), "h": hashlib.sha256(body).digest()},
+    )
+
+
+def add_mood(conn, hae_id: str, start: str, valence: float, labels: list[str]) -> None:
+    """One State of Mind entry as HealthLog stores it; HealthLog replaces the row when the entry is edited."""
+    conn.execute(
+        text(
+            "INSERT INTO state_of_mind (hae_id, start_time, end_time, kind, valence, valence_classification, "
+            "labels, associations) VALUES (:id, :t, :t, 'momentary_emotion', :v, 'neutral', :labels, '{work}') "
+            "ON CONFLICT (hae_id) DO UPDATE SET valence = excluded.valence, labels = excluded.labels"
+        ),
+        {"id": hae_id, "t": dt.datetime.fromisoformat(start), "v": valence, "labels": labels},
+    )
 
 
 @pytest.fixture
 def archive(admin_engine):
     """Synthetic HealthLog rows, committed as the owner; removed afterwards."""
-
-    def add_payload(conn, payload: dict) -> None:
-        body = json.dumps(payload).encode()
-        conn.execute(
-            text("INSERT INTO raw_ingest (payload, content_hash) VALUES (CAST(:p AS jsonb), :h)"),
-            {"p": body.decode(), "h": hashlib.sha256(body).digest()},
-        )
-
     with admin_engine.begin() as conn:
         for i in range(10):
             conn.execute(
@@ -52,24 +52,15 @@ def archive(admin_engine):
                 ),
                 {"t": dt.datetime(2026, 10, 1 + i, 12, tzinfo=NY), "q": 1000 + i},
             )
-        add_payload(conn, {"data": {"stateOfMind": [_som(ID_A, "2026-10-05T16:00:00Z", -0.4, ["stressed"])]}})
-        add_payload(conn, {"data": {"metrics": []}})  # no State of Mind: skipped by the reader
-        # A later payload re-sends entry A edited, plus a new entry B.
-        add_payload(
-            conn,
-            {
-                "data": {
-                    "stateOfMind": [
-                        _som(ID_A, "2026-10-05T16:00:00Z", -0.8, ["anxious"]),
-                        _som(ID_B, "2026-10-06T16:00:00Z", 0.5, ["calm"]),
-                        {"id": "broken"},
-                    ]
-                }
-            },
-        )
+        add_payload(conn)
+        add_mood(conn, ID_A, "2026-10-05T16:00:00Z", -0.4, ["stressed"])
+        # Entry A edited on the phone, plus a new entry B.
+        add_payload(conn)
+        add_mood(conn, ID_A, "2026-10-05T16:00:00Z", -0.8, ["anxious"])
+        add_mood(conn, ID_B, "2026-10-06T16:00:00Z", 0.5, ["calm"])
     yield
     with admin_engine.begin() as conn:
-        for table in ("metric_samples", "raw_ingest"):
+        for table in ("metric_samples", "raw_ingest", "state_of_mind"):
             conn.execute(text(f"DELETE FROM {table}"))
 
 
@@ -78,10 +69,9 @@ def test_refresh_end_to_end(db, archive):
     assert result.seeded.added > 0  # HealthLog's registry seeds our settings
     assert db.get(MetricSetting, "step_count").aggregation == "sum"
 
-    assert result.mood.entries == 3  # upserts: A in two payloads, B once
-    assert result.mood.skipped == 1
+    assert result.mood.entries == 2
     entry_a = db.get(StateOfMindEntry, uuid.UUID(ID_A))
-    assert entry_a.valence == -0.8 and entry_a.labels == ["anxious"]  # the later payload wins
+    assert entry_a.valence == -0.8 and entry_a.labels == ["anxious"]  # the edit HealthLog stored
 
     steps = features.series(db, "hl.step_count")
     assert steps[dt.date(2026, 10, 1)] == 1000  # merged stream only: the Watch's 99999 is never added
@@ -89,11 +79,10 @@ def test_refresh_end_to_end(db, archive):
     assert features.series(db, "mood.label.anxious") == {dt.date(2026, 10, 5): 1.0, dt.date(2026, 10, 6): 0.0}
 
 
-def test_refresh_is_idempotent_and_the_cursor_advances(db, archive):
+def test_refresh_is_idempotent(db, archive):
     jobs.refresh(db)
     rows_before = db.execute(select(func.count()).select_from(DailyFeature)).scalar_one()
-    second = jobs.refresh(db)
-    assert second.mood.payloads == 0  # nothing new in the archive
+    jobs.refresh(db)
     assert db.execute(select(func.count()).select_from(StateOfMindEntry)).scalar_one() == 2
     assert db.execute(select(func.count()).select_from(DailyFeature)).scalar_one() == rows_before
 
@@ -122,7 +111,7 @@ def test_invalid_edits_are_rejected(db, archive):
 
 
 def test_mood_sync_without_entries_is_a_no_op(db):
-    assert mood.sync_from_raw(db).entries == 0
+    assert mood.sync_from_upstream(db).entries == 0
 
 
 def test_only_one_refresh_runs_at_a_time(db, companion_engine):
@@ -139,15 +128,11 @@ def test_refresh_on_new_data_runs_only_when_healthlog_received_something(db, arc
     jobs.refresh(db)
     assert jobs.refresh_if_new(db) is None  # nothing arrived since
 
-    late = {"data": {"stateOfMind": [_som(str(uuid.uuid4()), "2026-10-09T21:00:00Z", 0.6, ["calm"])]}}
-    body = json.dumps(late)
     with admin_engine.begin() as conn:
-        conn.execute(
-            text("INSERT INTO raw_ingest (payload, content_hash) VALUES (CAST(:p AS jsonb), :h)"),
-            {"p": body, "h": hashlib.sha256(body.encode()).digest()},
-        )
+        add_payload(conn)
+        add_mood(conn, str(uuid.uuid4()), "2026-10-09T21:00:00Z", 0.6, ["calm"])
     result = jobs.refresh_if_new(db)
-    assert result is not None and result.mood.entries == 1
+    assert result is not None and result.mood.entries == 3
     assert features.series(db, "mood.entries")[dt.date(2026, 10, 9)] == 1.0  # the late day now has its mood
     assert jobs.refresh_if_new(db) is None  # and only once
 

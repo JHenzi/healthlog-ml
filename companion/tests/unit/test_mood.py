@@ -1,58 +1,22 @@
-"""State of Mind parsing and daily mood features (synthetic entries, R4; missing is not zero, R7)."""
+"""Daily mood features (synthetic entries, R4; missing is not zero, R7)."""
 
 from __future__ import annotations
 
 import datetime as dt
-import uuid
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.mood import MoodEntry, daily_features, parse_entry
+from app.mood import MoodEntry, _valence, daily_features
 from app.today import mood_sentence
 
 NY = ZoneInfo("America/New_York")
 FOUR = dt.time(4, 0)
-ID = "1C9E2F4A-8B7D-4E6F-9A1B-3C5D7E9F0A2B"
 
 
-def _raw(**overrides) -> dict:
-    entry = {
-        "id": ID,
-        "kind": "momentary_emotion",
-        "start": "2026-10-16T18:00:00Z",
-        "end": "2026-10-16T18:00:00Z",
-        "valence": -0.5,
-        "valenceClassification": "slightly_unpleasant",
-        "labels": ["stressed"],
-        "associations": ["work"],
-    }
-    entry.update(overrides)
-    return entry
-
-
-def test_parse_iso_entry():
-    row = parse_entry(_raw())
-    assert row["hae_id"] == uuid.UUID(ID)
-    assert row["start_time"] == dt.datetime(2026, 10, 16, 18, 0, tzinfo=dt.UTC)
-    assert (row["valence"], row["labels"], row["associations"]) == (-0.5, ["stressed"], ["work"])
-
-
-def test_parse_accepts_hae_format_and_int_valence():
-    row = parse_entry(_raw(start="2026-10-16 14:00:00 -0400", valence=1))
-    assert row["start_time"].utcoffset() == dt.timedelta(hours=-4) and row["valence"] == 1.0
-
-
-def test_parse_rejects_unusable_entries():
-    assert parse_entry(_raw(id="nope")) is None
-    assert parse_entry(_raw(start="2026-10-16T18:00:00")) is None  # no offset: not guessed
-    assert parse_entry(_raw(start=None)) is None
-    assert parse_entry("not a dict") is None
-
-
-def test_out_of_range_or_bool_valence_is_dropped_but_entry_kept():
-    assert parse_entry(_raw(valence=3.0))["valence"] is None
-    assert parse_entry(_raw(valence=True))["valence"] is None
+def test_valence_outside_apples_range_is_dropped():
+    assert (_valence(-1.0), _valence(0.3), _valence(1.0)) == (-1.0, 0.3, 1.0)
+    assert _valence(3.0) is None and _valence(None) is None
 
 
 def _entry(when: dt.datetime, valence: float | None, kind: str, labels=(), assocs=()) -> MoodEntry:

@@ -15,6 +15,11 @@ is a safety net, not part of a deploy: a change at 3 pm needs a backup from
 | `upgrade_rehearsal.sh <tag>` | restore a backup into a throwaway TimescaleDB on a network with no route out, run HealthLog `<tag>` on it, then the Companion's contract check and refresh; prints schema version and row counts before and after. Nothing live is touched. `KEEP=1` leaves the copy up |
 | `restore.sh <dump> --replace-live-data` | put the live database back to a backup (HealthLog and the Companion together) |
 
+Every deploy re-runs `bootstrap/bootstrap.sql` (in one transaction) before
+the contract check. The Companion's role can read only the tables in its read
+contract, so a contract change, or a contracted table HealthLog has just
+created, takes effect there.
+
 `RUN="rederive-state-of-mind rederive-sleep"` passes re-derive commands a
 release asks for, to both the rehearsal and the live deploy.
 

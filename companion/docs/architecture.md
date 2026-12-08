@@ -35,10 +35,14 @@ jobs service has a memory and CPU cap so it can't starve the database.
 
 ## Database isolation
 
-- **Role `companion`** owns schema `companion` and has `SELECT` only on
-  `public`, including tables HealthLog creates later (default privileges).
-  Postgres itself enforces the read-only boundary. `bootstrap/bootstrap.sql`
-  sets this up once, as the database owner.
+- **Role `companion`** owns schema `companion` and can `SELECT` exactly the
+  HealthLog tables in the read contract, nothing else in `public`. On
+  `raw_ingest` it can read only `id` and `received_at`, never the raw
+  payloads. Tables HealthLog adds later stay closed until they join the
+  contract (no default privileges; upstream asked for this in #107).
+  Postgres itself enforces the boundary. `bootstrap/bootstrap.sql` sets this
+  up as the database owner; re-run it after a contract change, and
+  `check-upstream` names any table or column it can't read.
 - **No dependent objects:** no view, foreign key, trigger or function of ours
   references `public`. HealthLog's migrations drop and rebuild their own
   objects, so a dependency would make their upgrade fail.
@@ -56,7 +60,8 @@ fails, the affected Today line degrades with a visible note instead of
 crashing the page. A test fails if any other module names a HealthLog table.
 
 Current contract: `metric_samples`, `metric_registry`, `sleep_sessions`,
-`stress_intraday`, `body_battery_intraday`, `workouts` and `raw_ingest`. We
+`stress_intraday`, `body_battery_intraday`, `workouts`, `state_of_mind`, and
+`raw_ingest` (`id` and `received_at` only, for change detection). We
 read the intraday stress and energy tables rather than HealthLog's `*_daily`
 tables because those use midnight days. Ours use the day boundary. The guard
 test checks that no other module queries a contracted table or references
@@ -70,11 +75,10 @@ rebuilds them from scratch, so a changed rule applies to all history:
 
 1. **Seed `metric_settings`** from HealthLog's registry. New metrics are
    added; rows you edited on the Metrics page are never overwritten.
-2. **Copy State of Mind** entries into `mood_entries`. They come from
-   `raw_ingest` with a cursor (each archived payload is read once),
-   deduplicated by HAE's entry id, last copy wins. This is our own parser,
-   and it accepts ISO 8601 and HAE's own timestamp format. When HealthLog
-   stores State of Mind itself (PR #111), the reader switches to its table.
+2. **Copy State of Mind** entries into `mood_entries` from HealthLog's
+   `state_of_mind` table (parsed by HealthLog since PR #111, one row per HAE
+   entry id). The whole table is upserted on every refresh: it holds a few
+   entries a day, so no cursor is needed.
 3. **Assemble features** (`features.assemble`, pure):
 
 | Feature | From | Rule |

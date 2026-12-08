@@ -71,16 +71,14 @@ def refresh(db: Session) -> RefreshResult:
     # Taken before the work: a payload that lands while we run is newer and triggers the next check.
     _mark_seen(db, upstream.max_raw_ingest_id(db))
     seeded = metric_settings.seed(db)
-    synced = mood.sync_from_raw(db)
+    synced = mood.sync_from_upstream(db)
     weather = outside.load_weather(db, settings.outside_dir)
     rebuilt = features.rebuild(db, settings.zone, settings.day_boundary, settings.latitude, settings.holiday_country)
     found = analysis.run(db, current_day(dt.datetime.now(dt.UTC), settings.zone, settings.day_boundary))
     log.info(
-        "refresh: %d new metric settings, %d mood entries from %d payloads, weather %s (%d hours), "
-        "%d features / %d rows, %d insights",
+        "refresh: %d new metric settings, %d mood entries, weather %s (%d hours), %d features / %d rows, %d insights",
         seeded.added,
         synced.entries,
-        synced.payloads,
         weather.status,
         weather.hours,
         rebuilt.features,

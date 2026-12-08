@@ -58,18 +58,71 @@ def test_role_cannot_write_public(companion_engine, statement):
         conn.rollback()
 
 
-def test_future_upstream_tables_are_readable(admin_engine, companion_db_url):
-    """A4: default privileges grant SELECT on tables HealthLog adds later."""
+def test_future_upstream_tables_are_not_readable(admin_engine, companion_db_url):
+    """A4: a table HealthLog adds later stays closed until it's in the read contract (upstream #107)."""
     with admin_engine.begin() as conn:
         conn.execute(text("CREATE TABLE public.future_table_test (id int)"))
     try:
         engine = create_engine(companion_db_url)
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT count(*) FROM public.future_table_test")).scalar_one() == 0
+            with pytest.raises(DBAPIError, match="permission denied"):
+                conn.execute(text("SELECT count(*) FROM public.future_table_test"))
         engine.dispose()
     finally:
         with admin_engine.begin() as conn:
             conn.execute(text("DROP TABLE public.future_table_test"))
+
+
+def test_grants_are_exactly_the_contract(admin_engine):
+    """bootstrap.sql grants SELECT on the contracted columns of the contracted tables, and nothing else in public."""
+    with admin_engine.connect() as conn:
+        readable = conn.execute(
+            text(
+                "SELECT c.relname, a.attname FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public' "
+                "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+                "WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') "
+                "AND has_column_privilege('companion', c.oid, a.attnum, 'SELECT')"
+            )
+        ).all()
+    granted: dict[str, set[str]] = {}
+    for table, column in readable:
+        granted.setdefault(table, set()).add(column)
+    assert set(granted) == set(upstream.CONTRACT)
+    for table, columns in upstream.CONTRACT.items():
+        if table == "raw_ingest":
+            assert granted[table] == set(columns)  # column-level grant: arrival only, never the payloads
+        else:
+            assert set(columns) <= granted[table]  # whole table, so columns HealthLog adds stay readable
+
+
+def test_raw_payloads_are_not_readable(companion_engine):
+    with companion_engine.connect() as conn:
+        conn.execute(text("SELECT max(id), max(received_at) FROM public.raw_ingest"))
+        with pytest.raises(DBAPIError, match="permission denied"):
+            conn.execute(text("SELECT payload FROM public.raw_ingest LIMIT 1"))
+        conn.rollback()
+
+
+def test_bootstrap_rerun_takes_back_an_old_broad_grant(admin_engine):
+    """An install bootstrapped before the narrowing loses the extra grants when the new script is re-run."""
+    from tests.conftest import _run_bootstrap
+
+    with admin_engine.begin() as conn:
+        conn.execute(text("GRANT SELECT ON ALL TABLES IN SCHEMA public TO companion"))
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO companion"))
+    _run_bootstrap(admin_engine)
+    with admin_engine.connect() as conn:
+        assert not conn.execute(
+            text("SELECT has_column_privilege('companion', 'public.raw_ingest', 'payload', 'SELECT')")
+        ).scalar_one()
+        assert not conn.execute(
+            text("SELECT has_table_privilege('companion', 'public.findings', 'SELECT')")
+        ).scalar_one()
+        defaults = conn.execute(
+            text("SELECT count(*) FROM pg_default_acl WHERE array_to_string(defaclacl, ',') LIKE '%companion=%'")
+        ).scalar_one()
+    assert defaults == 0
 
 
 def test_contract_reports_missing_table_and_column(db, monkeypatch):
@@ -78,6 +131,12 @@ def test_contract_reports_missing_table_and_column(db, monkeypatch):
     problems = {str(p) for p in upstream.check_upstream(db)}
     assert "no_such_table: table missing or not visible to this role" in problems
     assert "metric_samples.no_such_column: column missing" in problems
+
+
+def test_contract_reports_an_ungranted_column(db, monkeypatch):
+    monkeypatch.setitem(upstream.CONTRACT, "raw_ingest", ("id", "received_at", "payload"))
+    problems = {str(p) for p in upstream.check_upstream(db)}
+    assert problems == {"raw_ingest.payload: no SELECT privilege (re-run bootstrap.sql)"}
 
 
 def test_upstream_reads_only_in_contract_module():

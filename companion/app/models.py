@@ -91,7 +91,7 @@ class MetricSetting(Base):
 
 
 class StateOfMindEntry(Base):
-    """An Apple Health State of Mind entry, copied from HealthLog's raw archive (deduplicated by HAE's id)."""
+    """An Apple Health State of Mind entry, copied from HealthLog's ``state_of_mind`` (one row per HAE id)."""
 
     __tablename__ = "mood_entries"
 
@@ -102,7 +102,6 @@ class StateOfMindEntry(Base):
     valence_classification: Mapped[str | None] = mapped_column(Text, nullable=True)
     labels: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
     associations: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
-    payload_id: Mapped[int] = mapped_column(BigInteger)
 
 
 class FeatureDef(Base):
