@@ -12,6 +12,7 @@ breaking anything.
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
@@ -39,9 +40,19 @@ CONTRACT: dict[str, tuple[str, ...]] = {
     "stress_intraday": ("ts", "stress", "state"),
     "body_battery_intraday": ("ts", "level"),
     "workouts": ("start_time", "duration_s", "active_energy_kcal", "source"),
-    # State of Mind straight from the raw archive until HealthLog parses it (upstream PR #111); the newest
-    # payload's arrival time tells whether Health Auto Export is still sending (app/freshness.py).
-    "raw_ingest": ("id", "payload", "received_at"),
+    # Parsed by HealthLog since upstream PR #111.
+    "state_of_mind": (
+        "hae_id",
+        "start_time",
+        "kind",
+        "valence",
+        "valence_classification",
+        "labels",
+        "associations",
+    ),
+    # Arrival only, never the payloads: the newest id and time tell whether new data has come in
+    # (app/jobs.py, app/freshness.py). bootstrap.sql grants these two columns and nothing else of the table.
+    "raw_ingest": ("id", "received_at"),
 }
 
 # HealthLog's stress states that carry a score (upstream analysis/constants.py).
@@ -81,11 +92,19 @@ class ContractProblem:
 
 
 def check_upstream(db: Session) -> list[ContractProblem]:
-    """Every contracted table must exist and be readable, with every contracted column."""
+    """Every contracted table must exist with every contracted column, and each of them must be readable.
+
+    Privileges are checked per column: bootstrap.sql grants only the columns the contract lists for some
+    tables (``raw_ingest``), and a table-level check would call those unreadable.
+    """
+    # pg_catalog, not information_schema: the latter hides columns this role may not read, and those must
+    # show up as "no privilege", not as "missing".
     rows = db.execute(
         sa.text(
-            "SELECT table_name, column_name FROM information_schema.columns "
-            "WHERE table_schema = :schema AND table_name = ANY(:tables)"
+            "SELECT c.relname, a.attname FROM pg_catalog.pg_class c "
+            "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+            "WHERE n.nspname = :schema AND c.relname = ANY(:tables)"
         ),
         {"schema": UPSTREAM_SCHEMA, "tables": list(CONTRACT)},
     ).all()
@@ -98,15 +117,16 @@ def check_upstream(db: Session) -> list[ContractProblem]:
         if table not in present:
             problems.append(ContractProblem(table, None, "table missing or not visible to this role"))
             continue
-        readable = db.execute(
-            sa.text("SELECT has_table_privilege(current_user, :qualified, 'SELECT')"),
-            {"qualified": f"{UPSTREAM_SCHEMA}.{table}"},
-        ).scalar_one()
-        if not readable:
-            problems.append(ContractProblem(table, None, "no SELECT privilege (re-run bootstrap.sql)"))
         for column in columns:
             if column not in present[table]:
                 problems.append(ContractProblem(table, column, "column missing"))
+                continue
+            readable = db.execute(
+                sa.text("SELECT has_column_privilege(current_user, :qualified, :column, 'SELECT')"),
+                {"qualified": f"{UPSTREAM_SCHEMA}.{table}", "column": column},
+            ).scalar_one()
+            if not readable:
+                problems.append(ContractProblem(table, column, "no SELECT privilege (re-run bootstrap.sql)"))
     return problems
 
 
@@ -368,17 +388,37 @@ def energy_day_rows(db: Session, zone: ZoneInfo, boundary: dt.time) -> dict[dt.d
     return {r.day: (int(r.low), int(r.high)) for r in rows}
 
 
-def raw_state_of_mind_since(db: Session, cursor: int, limit: int = 200) -> list[tuple[int, list]]:
-    """``(raw_ingest id, stateOfMind entries)`` for archived payloads after ``cursor``, oldest first."""
+@dataclass(frozen=True)
+class StateOfMindRow:
+    hae_id: uuid.UUID
+    start_time: dt.datetime
+    kind: str | None
+    valence: float | None
+    valence_classification: str | None
+    labels: tuple[str, ...]
+    associations: tuple[str, ...]
+
+
+def state_of_mind_rows(db: Session) -> list[StateOfMindRow]:
+    """Every State of Mind entry HealthLog has parsed, oldest first (one row per HAE id; an edit replaces it)."""
     rows = db.execute(
         sa.text(
-            "SELECT id, payload->'data'->'stateOfMind' AS entries FROM public.raw_ingest "
-            "WHERE id > :cursor AND jsonb_typeof(payload->'data'->'stateOfMind') = 'array' "
-            "ORDER BY id LIMIT :limit"
-        ),
-        {"cursor": cursor, "limit": limit},
+            "SELECT hae_id, start_time, kind, valence, valence_classification, labels, associations "
+            "FROM public.state_of_mind ORDER BY start_time, hae_id"
+        )
     ).all()
-    return [(int(r.id), r.entries) for r in rows]
+    return [
+        StateOfMindRow(
+            r.hae_id,
+            r.start_time,
+            r.kind,
+            r.valence,
+            r.valence_classification,
+            tuple(r.labels or ()),
+            tuple(r.associations or ()),
+        )
+        for r in rows
+    ]
 
 
 def newest_payload(db: Session) -> tuple[int, dt.datetime] | None:

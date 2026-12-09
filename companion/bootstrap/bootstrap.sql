@@ -13,7 +13,8 @@
 --   * pgvector inside schema `companion` (diary embeddings, milestone M8).
 -- Nothing here creates an object that depends on `public` (R2).
 
-SELECT set_config('companion.bootstrap_password', :'companion_password', false);
+-- "SELECT FROM": no columns in the output, so psql never prints the password.
+SELECT FROM set_config('companion.bootstrap_password', :'companion_password', false);
 
 DO $$
 BEGIN
@@ -25,7 +26,7 @@ BEGIN
 END
 $$;
 
-SELECT set_config('companion.bootstrap_password', '', false);
+SELECT FROM set_config('companion.bootstrap_password', '', false);
 
 CREATE SCHEMA IF NOT EXISTS companion AUTHORIZATION companion;
 ALTER ROLE companion SET search_path = companion, public;

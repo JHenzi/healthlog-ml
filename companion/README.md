@@ -542,8 +542,8 @@ HAE automation feeding HealthLog (see HealthLog's README):
 
 - **Health Metrics** (sleep *summarized*): the basis of almost everything.
 - **Workouts**: for the workout-minutes series.
-- **State of Mind**: for the mood series. Until HealthLog parses it itself
-  (upstream PR #111), the Companion reads it from HealthLog's raw archive.
+- **State of Mind**: for the mood series, from the table HealthLog parses it
+  into.
 
 ## Development
 
