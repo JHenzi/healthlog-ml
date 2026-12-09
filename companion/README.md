@@ -289,16 +289,13 @@ grep -E '^(POSTGRES_PASSWORD|INGEST_SECRET|COMPANION_DB_PASSWORD|GRAFANA_ADMIN_P
 Every optional setting (weather, reminders, ports) is a commented line in
 `.env`, with what it does. The table below lists them too.
 
-**2. Start the database and HealthLog, then create the two read-only roles.**
-The Companion's role and Grafana's can read HealthLog's tables and write
-nothing there. The Companion's can read only the tables it uses, so HealthLog
-must have created them first (its migrations run when it starts). Both scripts
-are safe to re-run, and `bootstrap.sql` must be re-run whenever an upgrade
-notes a change to the Companion's read contract:
+**2. Start the database and create the two read-only roles.** The
+Companion's role and Grafana's can read HealthLog's tables and write
+nothing there. Both scripts are safe to re-run:
 
 ```bash
 COMPOSE="docker compose -f docker-compose.yml -f compose.local.yml -f compose.companion.yml"
-$COMPOSE up -d healthlog-db healthlog && sleep 30
+$COMPOSE up -d healthlog-db && sleep 10
 set -a; . ./.env; set +a
 docker exec -i healthlog-db psql -q -U healthlog -d healthlog -v ON_ERROR_STOP=1 \
   -v companion_password="$COMPANION_DB_PASSWORD" < companion/bootstrap/bootstrap.sql

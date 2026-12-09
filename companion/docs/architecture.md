@@ -35,14 +35,12 @@ jobs service has a memory and CPU cap so it can't starve the database.
 
 ## Database isolation
 
-- **Role `companion`** owns schema `companion` and can `SELECT` exactly the
-  HealthLog tables in the read contract, nothing else in `public`. On
-  `raw_ingest` it can read only `id` and `received_at`, never the raw
-  payloads. Tables HealthLog adds later stay closed until they join the
-  contract (no default privileges; upstream asked for this in #107).
-  Postgres itself enforces the boundary. `bootstrap/bootstrap.sql` sets this
-  up as the database owner; re-run it after a contract change, and
-  `check-upstream` names any table or column it can't read.
+- **Role `companion`** owns schema `companion` and has `SELECT` only on
+  `public`, including tables HealthLog creates later (default privileges).
+  Postgres itself enforces the read-only boundary. `bootstrap/bootstrap.sql`
+  sets this up once, as the database owner. The read contract below lists
+  what the code reads today; the role can read all of HealthLog's data, so a
+  new feature can use any of it.
 - **No dependent objects:** no view, foreign key, trigger or function of ours
   references `public`. HealthLog's migrations drop and rebuild their own
   objects, so a dependency would make their upgrade fail.

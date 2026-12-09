@@ -116,13 +116,6 @@ healthlog)
     ;;
 esac
 
-# The Companion may read exactly the tables in its read contract, so the grants follow every deploy: a new
-# contracted table (or one HealthLog just created) becomes readable here. One transaction, so its readers never
-# see the moment between revoke and grant.
-echo "== Companion grants (bootstrap.sql)"
-docker exec -i healthlog-db psql -q -1 -U healthlog -d healthlog -v ON_ERROR_STOP=1 \
-    -v companion_password="$(env_value COMPANION_DB_PASSWORD)" < "$repo/companion/bootstrap/bootstrap.sql"
-
 echo "== verify"
 "$here/check_egress.sh"
 docker exec healthlog-companion companion check-upstream
