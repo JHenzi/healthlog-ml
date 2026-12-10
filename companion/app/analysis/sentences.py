@@ -19,6 +19,8 @@ from .engine import FeatureMeta, Finding
 ALMANAC_EVENTS = {
     "almanac.holiday": "it was a public holiday",
 }
+# The one tags tracker describes the day (``trackers.DAY_TAGS_KEY``); its tags read as "you tagged the day …".
+DAY_TAG_PREFIX = "tracker.day_tags.tag."
 WEEKDAY_NAMES = ("Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays")
 
 
@@ -47,7 +49,24 @@ def happening(feature: str, meta: FeatureMeta) -> str:
         return ALMANAC_EVENTS[feature]
     if feature.startswith("mood.assoc."):
         return f"you logged a mood about {feature.removeprefix('mood.assoc.').replace('_', ' ')}"
+    if ".tag." in feature and ": " in meta.label:  # a tag is labelled "<tracker>: <tag>"
+        tracker, tag = meta.label.split(": ", 1)
+        if feature.startswith(DAY_TAG_PREFIX):
+            return f"you tagged the day “{tag}”"
+        return f"you tagged “{tag}” on {name(FeatureMeta(tracker))}"
     return f"{name(meta)} was logged"
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _days(on: int, known: int, span: int, recent: bool) -> str:
+    """'2 of the last 7 days', or '2 of 5 recorded days in the last 7' when some days are unknown (R7)."""
+    window = f"last {span}" if recent else f"{span} before"
+    if known == span:
+        return f"{on} of the last {span} days" if recent else f"{on} of the {span} days before"
+    return f"{on} of {known} recorded days in the {window}"
 
 
 def _evidence(f: Finding) -> str:
@@ -102,6 +121,14 @@ def association(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
 def change(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
     m = meta[f.a]
     d = f.details
+    if d.get("yes_no"):
+        on, base_on = d["recent_on"], d["base_on"]
+        rate, base_rate = on / f.n_a, base_on / f.n_b
+        trend = "up from" if rate > base_rate else "down from" if rate < base_rate else "as on"
+        return (
+            f"{_cap(happening(f.a, m))} on {_days(on, f.n_a, d['recent_days'], True)}, {trend} "
+            f"{_days(base_on, f.n_b, d['base_days'], False)} ({_evidence(f)})."
+        )
     if "shift_min" in d:
         return (
             f"{m.label} over the last {d['recent_days']} days averaged {value(d['recent_mean'], m)}, "
@@ -120,6 +147,11 @@ def weekday(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
     m = meta[f.a]
     means = {int(k): v for k, v in f.details["means"].items()}
     hi, lo = f.details["high"], f.details["low"]
+    if f.details.get("yes_no"):
+        return (
+            f"{_cap(happening(f.a, m))} most often on {WEEKDAY_NAMES[hi]} ({means[hi]:.0%} of them) and least on "
+            f"{WEEKDAY_NAMES[lo]} ({means[lo]:.0%}) ({_evidence(f)})."
+        )
     return (
         f"{m.label} is highest on {WEEKDAY_NAMES[hi]} ({value(means[hi], m)}) and lowest on "
         f"{WEEKDAY_NAMES[lo]} ({value(means[lo], m)}) ({_evidence(f)})."

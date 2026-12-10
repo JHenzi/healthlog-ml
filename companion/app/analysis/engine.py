@@ -319,6 +319,9 @@ def _changes(
                     [round(lo / abs(base_mean) * 100, 1), round(hi / abs(base_mean) * 100, 1)] if base_mean else None
                 )
                 size = {"pct": pct, "pct_ci": pct_ci}
+                if _yes_no(raw, m):
+                    # Also in days, not just a mean of 0s and 1s: "on 2 of the last 7 days" reads; "0.29" doesn't.
+                    size |= {"yes_no": True, "recent_on": int(recent.sum()), "base_on": int(base.sum())}
             out.append(
                 Finding(
                     "change",
@@ -344,7 +347,12 @@ def _changes(
     return out
 
 
-def _weekdays(prepared_raw: Mapping[str, pd.Series]) -> list[Finding]:
+def _yes_no(raw: pd.Series, meta: FeatureMeta | None) -> bool:
+    """A count feature that is only ever 0 or 1 on a day (a tag, a check): read in days, not as an average."""
+    return meta is not None and meta.kind == "count" and bool(raw.isin((0.0, 1.0)).all())
+
+
+def _weekdays(prepared_raw: Mapping[str, pd.Series], meta: Mapping[str, FeatureMeta] | None = None) -> list[Finding]:
     out: list[Finding] = []
     for feature, raw in prepared_raw.items():
         res = kruskal_weekday(raw, C.WEEKDAY_MIN_PER_DAY)
@@ -363,7 +371,12 @@ def _weekdays(prepared_raw: Mapping[str, pd.Series]) -> list[Finding]:
                 eta2,
                 p,
                 n,
-                details={"means": {str(k): v for k, v in means.items()}, "high": hi, "low": lo},
+                details={
+                    "means": {str(k): v for k, v in means.items()},
+                    "high": hi,
+                    "low": lo,
+                    **({"yes_no": True} if _yes_no(raw, (meta or {}).get(feature)) else {}),
+                },
             )
         )
     return out
@@ -489,7 +502,7 @@ def analyse(
     raw = {f: p.raw for f, p in prepared.items()}
 
     candidates = (
-        _associations(prepared, meta) + _lag_curves(prepared, meta) + _changes(raw, today, meta) + _weekdays(raw)
+        _associations(prepared, meta) + _lag_curves(prepared, meta) + _changes(raw, today, meta) + _weekdays(raw, meta)
     )
     adjusted = benjamini_hochberg([f.p for f in candidates])  # one family for everything (R8)
     reported: list[Finding] = []
