@@ -265,3 +265,57 @@ def test_a_clock_time_reads_as_a_clock_time_and_its_change_in_minutes():
         "strong)."
     )
     assert not FORBIDDEN.search(line)
+
+
+def _yes_no_change(n_a: int = 7, n_b: int = 28) -> Finding:
+    return Finding(
+        "change",
+        "week",
+        "tracker.day_tags.tag.walk",
+        None,
+        None,
+        "mean_shift",
+        -0.6,
+        0.001,
+        n_a + n_b,
+        n_a,
+        n_b,
+        strength="strong",
+        details={"yes_no": True, "recent_on": 0, "base_on": 13, "recent_days": 7, "base_days": 28},
+    )
+
+
+def test_a_yes_no_change_reads_in_days_not_as_an_average():
+    meta = {"tracker.day_tags.tag.walk": FeatureMeta("Day: Walk", kind="count", family="t")}
+    line = sentence(_yes_no_change(), meta)
+    assert line == (
+        "You tagged the day “Walk” on 0 of the last 7 days, down from 13 of the 28 days before (7 vs 28 days, strong)."
+    )
+    assert not FORBIDDEN.search(line)
+    line = sentence(_yes_no_change(5, 26), meta)
+    assert "0 of 5 recorded days in the last 7, down from 13 of 26 recorded days in the 28 before" in line
+
+
+def test_a_yes_no_weekday_pattern_reads_as_shares_of_days():
+    meta = {"tracker.gym.any": FeatureMeta("Gym", kind="count", family="t")}
+    f = Finding(
+        "weekday",
+        "week",
+        "tracker.gym.any",
+        None,
+        None,
+        "kruskal",
+        0.12,
+        0.001,
+        95,
+        strength="moderate",
+        details={"means": {str(k): k / 10 for k in range(7)}, "high": 6, "low": 0, "yes_no": True},
+    )
+    assert sentence(f, meta) == (
+        "Gym was logged most often on Sundays (60% of them) and least on Mondays (0%) (95 days, moderate)."
+    )
+
+
+def test_a_tag_on_another_tracker_names_its_tracker():
+    meta = FeatureMeta("Symptoms: Headache", kind="count", family="t")
+    assert happening("tracker.symptoms.tag.headache", meta) == "you tagged “Headache” on symptoms"

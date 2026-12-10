@@ -210,3 +210,14 @@ def test_a_clock_time_change_is_a_shift_in_minutes_not_a_percentage():
     # Nothing under the minutes floor is reported, and no change at all stays quiet.
     assert all(abs(f.details["shift_min"]) >= 30 for s in SEEDS for f in week(s, 20.0))
     assert float(np.mean([bool(week(s, 0.0)) for s in SEEDS])) <= 0.1
+
+
+def test_a_yes_no_change_carries_its_day_counts():
+    """A tag is 0 or 1 a day: its change also carries how many days it was on, so it can read in days."""
+    y = np.zeros(DAYS)
+    y[-35:-7:2] = 1.0  # every other day in the 28 days before, never in the last 7
+    found = analyse({"tag": _series(y)}, {"tag": FeatureMeta("Day: Walk", kind="count", family="t")}, TODAY)
+    week = [f for f in found if f.kind == "change" and f.horizon == "week"]
+    assert week and week[0].details["yes_no"]
+    assert (week[0].details["recent_on"], week[0].details["base_on"]) == (0, 14)
+    assert "pct" in week[0].details  # the floor and the glance still read it
