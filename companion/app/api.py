@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import auth, capture, dayrating, today
+from . import auth, capture, dayrating, sleepdebt_load, today
 from .auth import TRACKER_KEY_RE
 from .config import get_settings
 from .db import get_db
@@ -54,6 +54,20 @@ def get_today(db: Session = Depends(get_db), _token: ApiToken = Depends(require_
         "notes": list(view.notes),
         "problems": view.problems,
     }
+
+
+@router.get("/sleep-debt")
+def get_sleep_debt(
+    date: dt.date | None = None,
+    db: Session = Depends(get_db),
+    _token: ApiToken = Depends(require_scope("read")),
+) -> dict:
+    """Sleep debt on a wake date (default: the latest complete night); docs/sleep-debt.md §7.4."""
+    settings = get_settings()
+    day = current_day(dt.datetime.now(dt.UTC), settings.zone, settings.day_boundary)
+    if date is not None and date > day:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "date is in the future")
+    return sleepdebt_load.as_json(sleepdebt_load.load(db, day, settings.zone, date).debt)
 
 
 @router.get("/insights")

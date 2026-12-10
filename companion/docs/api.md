@@ -88,6 +88,31 @@ each is listed for 90 days or until it clears the bar again.
   "strength": "weak", "first_seen": "2026-10-31", "last_held": "2026-11-01"}]}
 ```
 
+### `GET /api/sleep-debt`
+
+Scope `read`. Sleep debt on a wake date: the sleep you owe against your own
+learned need over the last 14 nights, last night weighing most
+([`sleep-debt.md`](sleep-debt.md)). Query `?date=YYYY-MM-DD` (a wake date;
+default the latest complete night; a future date is 422).
+
+`state` is `learning` (fewer than 28 usable nights to learn your need from),
+`insufficient` (fewer than 10 of the 14 nights recorded), `ok` (under your
+line) or `behind` (at or over it). Fields that don't apply are `null`.
+`need_source` is `learned` or `set_by_user` (then `learned_need_h` still
+holds the learned value). `tonight` is when to be asleep tonight and what
+that gets back (at most an hour); `null` with no debt or no usual wake time
+yet. `nights` lists the 14 nights, newest first: `actual_h` and `gap_h`
+(`need − actual`, so short is positive) are `null` for a night with no
+record, `weight` is the night's share of the debt.
+
+```json
+{"date": "2026-12-10", "state": "behind", "debt_h": 6.33, "trend_h": 0.67, "threshold_h": 5.0,
+ "need_h": 7.67, "need_source": "learned", "learned_need_h": 7.67, "need_nights": 61,
+ "need_min_nights": 28, "rebound_nights_excluded": 6, "nights_present": 13,
+ "tonight": {"asleep_by": "22:40", "payback_h": 0.75},
+ "nights": [{"date": "2026-12-10", "actual_h": 6.1, "gap_h": 1.57, "weight": 0.15}, "…"]}
+```
+
 ### `GET /api/trackers`
 
 Scope `read`. The trackers that aren't archived, for a Shortcut's *Choose

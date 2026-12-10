@@ -1,0 +1,29 @@
+{# Sleep debt (app/sleepdebt.py, roadmap B21). Arrows say up or down only (glance.py convention). #}
+{% from "_icons.html" import icon, arrow %}
+
+{% macro trend(d) %}{% if d.trend_h is not none and sleepdebt.hm(d.trend_h) != "0 m" %} {{ arrow("up" if d.trend_h > 0 else "down") }}<span class="muted">{{ sleepdebt.hm(d.trend_h) }}</span>{% endif %}{% endmacro %}
+
+{% macro need_line(d) %}{% set n = d.need %}{% if n.source == "set_by_user" %}Sleep need: {{ sleepdebt.hm(n.hours) }} (set by you{% if n.learned.hours is not none %}; learned: {{ sleepdebt.hm(n.learned.hours) }}{% endif %}).{% else %}Sleep need: {{ sleepdebt.hm(n.hours) }}, learned from the median of {{ n.learned.nights }} nights{% if n.learned.rebound_excluded %}, {{ n.learned.rebound_excluded }} rebound night{{ "s" if n.learned.rebound_excluded != 1 }} left out{% endif %}.{% endif %}{% endmacro %}
+
+{% macro sleep_debt_card(c, blind=False) %}{% set d = c.debt %}
+<section class="card sleep-debt sd-{{ d.state }}" id="sleep-debt" aria-labelledby="sleep-debt-h">
+  <div class="row"><h2 id="sleep-debt-h">{{ icon("moon") }} Sleep debt</h2><a class="small" href="/sleep-debt">The nights behind it ›</a></div>
+  {% if blind %}
+  <p class="muted small">Hidden until you look back on yesterday above, so last night's sleep doesn't answer for you.</p>
+  {% elif d.state == "learning" %}
+  <p>Learning your sleep need: {{ d.need.learned.nights }} of {{ sleepdebt.NEED_MIN_NIGHTS }} nights.</p>
+  <p class="muted small">Debt is measured against your own need, never a generic 8 hours, so it waits until there are enough nights to learn it from.</p>
+  {% elif d.state == "insufficient" %}
+  <p>Not enough nights recorded in the last 2 weeks ({{ d.nights_present }} of {{ sleepdebt.DEBT_NIGHTS }}; it needs {{ sleepdebt.DEBT_MIN_NIGHTS }}).</p>
+  <p class="muted small">{{ need_line(d) }} A night without a record is left out, never counted as short.</p>
+  {% elif d.state == "behind" %}
+  <p class="sd-headline">You're behind: <strong>{{ sleepdebt.hm(d.debt_h) }}</strong>{{ trend(d) }}</p>
+  {% if d.tonight %}<p class="sd-tonight">Asleep by <strong>{{ sleepdebt.clock(d.tonight.asleep_by) }}</strong> gets about <strong>{{ (d.tonight.payback_h * 60)|round|int }} min</strong> back.</p>{% endif %}
+  <p class="muted small">{{ need_line(d) }} Your line: {{ sleepdebt.hm(d.threshold_h) }}. Over the last 14 nights ({{ d.nights_present }} recorded{% if d.day != c.today %}, through the night to {{ d.day.strftime("%a %b %-d") }}{% endif %}), last night weighing most.</p>
+  {% else %}
+  <p class="sd-headline">Sleep debt <strong>{{ sleepdebt.hm(d.debt_h) }}</strong>{{ trend(d) }}</p>
+  <p class="muted small">{{ need_line(d) }} Your line: {{ sleepdebt.hm(d.threshold_h) }}. Over the last 14 nights ({{ d.nights_present }} recorded{% if d.day != c.today %}, through the night to {{ d.day.strftime("%a %b %-d") }}{% endif %}).</p>
+  {% endif %}
+  {% if c.energy and not blind %}<p class="muted small">Energy reserve today: {{ c.energy[0]|round|int }}–{{ c.energy[1]|round|int }} (HealthLog's estimate).</p>{% endif %}
+</section>
+{% endmacro %}

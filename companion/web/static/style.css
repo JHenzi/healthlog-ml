@@ -561,3 +561,12 @@ a.brand img { border-radius: 6px; flex: none; }
 .trend-row.dir-up .trend-name, .trend-row.dir-down .trend-name { font-weight: 700; }
 .trend-value { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) { .trend-row { grid-template-columns: 1fr auto; } .trend-value { grid-column: 1; text-align: left; } }
+
+/* Sleep debt (app/sleepdebt.py): gap bars, weight as opacity; existing colours only. */
+.sd-headline strong { font-size: 1.4em; }
+.sd-bars { width: 100%; height: 120px; display: block; margin: var(--space-2) 0; }
+.sd-zero { stroke: var(--color-divider); stroke-width: 1; }
+.sd-short { fill: var(--color-accent); }
+.sd-surplus { fill: var(--color-muted); }
+.sd-missing { fill: none; stroke: var(--color-hatch); stroke-dasharray: 3 2; }
+.sleep-debt h2 .icon { width: 1em; height: 1em; vertical-align: -0.1em; }

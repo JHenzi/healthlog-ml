@@ -5,7 +5,7 @@ set up a machine to work on it, and the work queue in order. Strategy is in
 [`roadmap.md`](roadmap.md), the milestone checklist in [`plan.md`](plan.md),
 risks in [`risks.md`](risks.md), rules in [`../CLAUDE.md`](../CLAUDE.md).
 
-*Last updated 2026-12-05.*
+*Last updated 2026-12-10.*
 
 > **Back from the vacation pause on 2026-10-29.** The notes from the road are in
 > [#45](https://github.com/JHenzi/healthlog-ml/issues/45) (`gh issue view 45 --comments`); what's
@@ -23,6 +23,7 @@ risks in [`risks.md`](risks.md), rules in [`../CLAUDE.md`](../CLAUDE.md).
 | Data | 106 daily series since 2026-07-15, weather (Cincinnati, since 2026-07-15) and the almanac included; sleep since 2026-09-24 (that is all Apple Health has); 3 heart rate notifications, 6 ECGs; 0 symptoms, 0 medications; workouts since 2026-10-28 (an HAE Workouts automation with workout metrics and route data on) |
 | Insights | engine live and validated; 0 findings yet: 3,459 tests over 51 of 105 series on 2026-10-20 (R17 tests everything both ways). Sleep reaches 56 days (spread-over-days) in mid-November |
 | Trends and signals | built 2026-11-25 (roadmap B20): *Worth noticing* on the Overview (pins: sleep, exercise, steps, resting heart rate by default), the **Trends** page, *Pin to Overview* on each metric, an 11:00 push only when something new clearly changes |
+| Sleep debt | built 2026-12-10 (roadmap B21, [`sleep-debt.md`](sleep-debt.md)): Overview card, `/sleep-debt`, evening and paid-back pushes, `GET /api/sleep-debt`. With sleep since 2026-09-24 it has its 28 nights; open owner decisions in the doc's §11 |
 | Good-day score | live since 2026-10-20 (Overview card, `/good-days`); scored days need two of active, sleep, water and mood, so they grow with sleep and mood |
 
 ## 2. Your to-dos (no code)
@@ -341,6 +342,13 @@ issue goes into `build.py` first.
   refresh today. Watch it as trackers and weather add series (risks.md F1).
 
 ### 4.5 Found along the way (do when convenient)
+
+- **Sleep need: does the rebound rule help on real nights?** (found
+  2026-12-10, building B21). On synthetic nights it halves the bias only when
+  rebound sleep outlasts the deficit; with 1–2 long rebound nights it pulls
+  the need low instead ([`sleep-debt.md`](sleep-debt.md) §4.1). The stats test
+  sits exactly on its 95% bar at 200 seeds. Next: compare the learned need
+  with and without the rule on live data, and build the v2 regression (§4.3).
 
 - ~~**Move the database to TimescaleDB 2.31**~~: done 2026-11-18
   (`deploy.sh database`, rehearsed move and rollback; tests and CI on 2.31

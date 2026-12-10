@@ -28,6 +28,8 @@ from . import (
     momentum,
     pwa,
     signals,
+    sleepdebt,
+    sleepdebt_load,
     today,
     upstream,
 )
@@ -52,6 +54,7 @@ templates.env.globals["shift_text"] = clock.shift_text
 templates.env.globals["static_v"] = pwa.static_version()
 templates.env.globals["vfmt"] = signals.fmt
 templates.env.globals["icon_for"] = glance.icon_for
+templates.env.globals["sleepdebt"] = sleepdebt
 
 router = APIRouter()
 
@@ -155,6 +158,7 @@ def today_page(
             "blind": blind,
             "momentum": momentum.load_momentum(db, day),
             "noticing": signals.load_noticing(db, day),
+            "sleep_debt": sleepdebt_load.load(db, day, settings.zone),
             "freshness": freshness.load(db, dt.datetime.now(dt.UTC)),
             "zone": settings.zone,
             "error": error[:200],

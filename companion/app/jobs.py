@@ -134,6 +134,14 @@ def reminder_tick() -> None:
             reminders.run_due(db, settings, dt.datetime.now(dt.UTC))
     except Exception:
         log.exception("reminders: tick failed")
+    try:
+        from . import sleepdebt_load  # late import: it reads freshness, which imports this module
+
+        now = dt.datetime.now(dt.UTC)
+        with session_scope() as db:
+            sleepdebt_load.run_push(db, settings, now, current_day(now, settings.zone, settings.day_boundary))
+    except Exception:
+        log.exception("sleep debt push: tick failed")
 
 
 def run() -> int:
