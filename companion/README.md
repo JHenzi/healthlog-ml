@@ -38,7 +38,7 @@ The app has six sections: **Overview**, **Trends**, **Discovery**,
 ### Overview: your day at a glance
 
 The Overview runs top to bottom: your ratings, *Worth noticing*, yesterday
-against your usual, yesterday's score, Momentum, then today's tags and diary.
+against your usual, yesterday's score, sleep debt, Momentum, then today's tags and diary.
 
 - **Your day**: the built-in day rating. "How was today?" (1–10) in the
   evening, and a blind "Looking back, how was yesterday?" the next morning:
@@ -64,6 +64,9 @@ against your usual, yesterday's score, Momentum, then today's tags and diary.
   The same as sentences, if you prefer words.
 - **Yesterday's score**: the good-day score (below) and its parts as coloured
   bars, once you've looked back on yesterday.
+- **Sleep debt** (new): how far behind on sleep you are against your own
+  learned need, with "Asleep by 0:20 gets about 60 min back" when you're over
+  your line. See *Sleep debt* below.
 - **Momentum**: one card for what's moving. Encouragement when you're moving
   more: workout days in a row, workout days this week against the week before
   (or your most in any 7 days), and exercise, steps, active energy or stand
@@ -105,6 +108,52 @@ to watch, uses a gentler one (about 2 standard errors). "Right now" means
 each of the last three days beyond your own 5th or 95th percentile, all on
 the same side. Weather and the almanac aren't listed: they describe the
 place, not you (Discovery still tests them).
+
+### Sleep debt: "hey, you're behind" (new)
+
+A running total of the sleep you owe, measured against **your own sleep
+need**, never a generic 8 hours. The need is learned from your nights: the
+median of up to 90 recorded nights before the day in question, leaving out
+the long *rebound* nights that follow short ones (they would inflate it).
+It takes 28 nights to learn; until then the card says "Learning your sleep
+need: n of 28 nights". You can set your own need instead, and the card then
+says so ("set by you; learned: 6 h 35 m"), so it never passes as a
+measurement.
+
+The debt looks back over the last 14 nights, last night weighing most (15%;
+each night before it a little less). A short night adds to it in full;
+surplus sleep pays back at half rate, and the debt never goes below zero:
+sleep can't be banked. A night without a record is left out, never counted
+as short, and with fewer than 10 of the 14 nights recorded there is no
+number at all.
+
+- **On the Overview**: "Sleep debt 2 h 10 m ▼ 25 m" while you're under your
+  line (5 h by default), "You're behind: 6 h 20 m ▲ 40 m" once you're over
+  it, with one concrete thing to do tonight: *Asleep by 22:40 gets about
+  45 min back*. That time is your usual wake time (the median of the last
+  28 nights) minus your need, minus up to an hour back (recovery is slower
+  than loss, so it never asks for more in one night), minus your usual time
+  awake in bed. It's worked out on the wall clock, right on DST nights too.
+  HealthLog's energy reserve for today sits underneath, labelled as its
+  estimate.
+- **The `/sleep-debt` page** (*The nights behind it ›*): the 14 nights as
+  bars, short above the line and over below it, fainter the less they
+  weigh, with how the need was learned ("median of 63 nights, 15 rebound
+  nights left out") and the settings: your line, your own need, the push,
+  and a fallback nudge time.
+- **A push**, at most one a day and 3 a week: in the evening, 2½ hours
+  before tonight's lights-out time, when you're over your line and either
+  just crossed it or fell further behind; and one morning note when you're
+  back under it. Only once last night's sleep has arrived, so it never nags
+  on stale data.
+- **`GET /api/sleep-debt`** for Shortcuts and scripts ([`docs/api.md`](docs/api.md)).
+
+It's presentation, not analysis: debt is computed from sleep, so it is
+never tested against sleep in Discovery. Design and validation:
+[`docs/sleep-debt.md`](docs/sleep-debt.md).
+
+<p align="center"><img src="docs/screenshots/sleep-debt.png" width="560" alt="The Sleep debt page: through the night to Saturday, December 12. You're behind: 5 h 35 m, down 3 h 20 m since the night before. Asleep by 0:20 gets about 60 min back, from a usual wake time of 8:38 minus the need, an hour back and 35 minutes usually awake in bed. Sleep need 6 h 35 m, learned from the median of 63 nights with 15 rebound nights left out. Below, the 14 nights as bars above and below a line, fainter for older nights."></p>
+<p align="center"><sub>The sleep-debt page: where you stand, what tonight would get back, and the 14 nights behind the number.</sub></p>
 
 ### Discovery: what goes together in your data
 
@@ -488,6 +537,11 @@ and opens the Overview's card. It carries a health figure, so it shows on the
 lock screen unless iOS hides previews; it's encrypted for your phone like
 every reminder. Turn it off on the Reminders page if you'd rather look
 yourself.
+
+**Sleep debt** has its own timing: 2½ hours before tonight's lights-out
+time when you're over your line (see *Sleep debt*), and a morning note once
+you're back under it. Turn it off, or change its fallback time, on the
+`/sleep-debt` page.
 
 The mood reminder opens the **Mood** page: an **Open Health** button and the
 steps to log a *State of Mind* (Health → Browse → Mental Wellbeing → State of

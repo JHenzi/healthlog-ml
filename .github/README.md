@@ -39,6 +39,9 @@ leaves your machine: no telemetry, no cloud, no model APIs.
 </tr>
 </table>
 
+<p align="center"><img src="../companion/docs/screenshots/sleep-debt.png" width="560" alt="The Sleep debt page: You're behind: 5 h 35 m. Asleep by 0:20 gets about 60 min back. Sleep need 6 h 35 m, learned from the median of 63 nights. Below, the 14 nights as bars above and below a line."></p>
+<p align="center"><sub><b>New: sleep debt</b>, against your own learned need, with what tonight would get back and the 14 nights behind it.</sub></p>
+
 ## What's in it
 
 - **Overview**: rate your day in the evening, then look back blind the next
@@ -51,6 +54,11 @@ leaves your machine: no telemetry, no cloud, no model APIs.
   on its own, checked against noise first. Up and down, never good or bad.
   An optional push when something new has clearly changed, at most twice a
   week.
+- **Sleep debt** (new): how far behind on sleep you are, against your own
+  learned sleep need rather than a generic 8 hours, over the last 14 nights.
+  Once you're over your line it says what tonight would get back ("Asleep by
+  0:20 gets about 60 min back") and can nudge you in the evening, timed from
+  your own lights-out.
 - **Discovery**: relationships on the same day, the next day or spread over
   the following week. Week and month changes and weekday rhythms, each with
   its number of days, strength, likely range and an evidence page.
