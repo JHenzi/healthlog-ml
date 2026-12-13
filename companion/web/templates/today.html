@@ -4,6 +4,7 @@
 {% from "_icons.html" import icon, arrow, discovery_head %}
 {% from "_day_rating.html" import evening_row, lookback_row %}
 {% from "_noticing.html" import pin_tile, signal_list %}
+{% from "_sleep_debt.html" import sleep_debt_card %}
 {% block title %}Overview · Companion{% endblock %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block content %}
@@ -91,6 +92,8 @@
   <p class="muted small">No score for yesterday: a day needs at least two of active, sleep, water and mood, each with two weeks of history. {{ goodday.scored }} days scored so far.</p>
   {% endif %}
 </section>
+
+{{ sleep_debt_card(sleep_debt, blind) }}
 
 {% if momentum or view.notes or overview.top %}
 <section class="card" aria-labelledby="momentum-h">

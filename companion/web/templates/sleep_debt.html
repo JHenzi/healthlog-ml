@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_sleep_debt.html" import need_line, trend %}
+{% block title %}Sleep debt · Companion{% endblock %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block content %}{% set d = card.debt %}{% set s = card.settings %}
+<section class="card">
+  <p class="kicker"><a href="/">‹ Overview</a></p>
+  <h1>Sleep debt</h1>
+  <p class="muted">The sleep you owe against your own learned need, over the last 14 nights, last night weighing most. Surplus sleep pays back at half rate, and the debt never goes below zero: sleep can't be banked. A night without a record is left out, never counted as short.</p>
+  {% if note %}<p role="status">{{ note }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">Not saved: {{ error }}</p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="now-h">
+  <h2 id="now-h">Through the night to {{ d.day.strftime("%A, %B %-d") }}</h2>
+  {% if d.state == "learning" %}
+  <p>Learning your sleep need: {{ d.need.learned.nights }} of {{ sleepdebt.NEED_MIN_NIGHTS }} nights.</p>
+  {% else %}
+  {% if d.debt_h is not none %}
+  <p class="sd-headline">{% if d.state == "behind" %}You're behind: {% else %}Sleep debt {% endif %}<strong>{{ sleepdebt.hm(d.debt_h) }}</strong>{{ trend(d) }} <span class="muted small">since the night before</span></p>
+  {% if d.tonight %}<p>Asleep by <strong>{{ sleepdebt.clock(d.tonight.asleep_by) }}</strong> gets about <strong>{{ (d.tonight.payback_h * 60)|round|int }} min</strong> back: your usual wake time ({{ sleepdebt.clock(d.tonight.usual_wake) }}, the median of the last 28 nights), minus your need, minus {{ (d.tonight.payback_h * 60)|round|int }} min back (at most an hour a night), minus your usual time awake in bed ({{ sleepdebt.hm(d.tonight.in_bed_awake_h) }}).</p>{% endif %}
+  {% else %}
+  <p>Not enough nights recorded in the last 2 weeks ({{ d.nights_present }} of {{ sleepdebt.DEBT_NIGHTS }}; it needs {{ sleepdebt.DEBT_MIN_NIGHTS }}).</p>
+  {% endif %}
+  <p class="muted small">{{ need_line(d) }} A rebound night is one after 2 of the 3 nights before it ran short: sleep runs long then, and would inflate the need. Your line: {{ sleepdebt.hm(d.threshold_h) }}.</p>
+  {% endif %}
+</section>
+
+{% if d.state != "learning" %}
+<section class="card" aria-labelledby="nights-h">
+  <h2 id="nights-h">The 14 nights</h2>
+  {% set w = 24 %}{% set h = 120 %}{% set mid = h / 2 %}
+  <svg class="sd-bars" viewBox="0 0 {{ 14 * w }} {{ h }}" role="img" aria-label="Each night's gap against your need, oldest on the left; above the line short, below it a surplus">
+    <line class="sd-zero" x1="0" x2="{{ 14 * w }}" y1="{{ mid }}" y2="{{ mid }}"></line>
+    {% for n in d.nights|reverse %}{% set x = loop.index0 * w + 4 %}
+    {% if n.gap_h is none %}
+    <rect class="sd-missing" x="{{ x }}" y="{{ mid - 6 }}" width="{{ w - 8 }}" height="12"><title>{{ n.day.strftime("%a %b %-d") }}: no record</title></rect>
+    {% else %}{% set len = (n.gap_h|abs) / scale * (mid - 4) %}
+    <rect class="{{ 'sd-short' if n.gap_h > 0 else 'sd-surplus' }}" x="{{ x }}" y="{{ (mid - len) if n.gap_h > 0 else mid }}" width="{{ w - 8 }}" height="{{ [len, 1]|max }}" opacity="{{ (0.3 + 0.7 * n.weight / sleepdebt.WEIGHTS[0])|round(2) }}"><title>{{ n.day.strftime("%a %b %-d") }}: {{ sleepdebt.hm(n.actual_h) }} asleep, {{ sleepdebt.hm(n.gap_h) }} {{ "short" if n.gap_h > 0 else "over" }}</title></rect>
+    {% endif %}
+    {% endfor %}
+  </svg>
+  <p class="muted small">Above the line: short of your need; below: over it. Fainter bars weigh less (last night 15%, each night before it a little less); a dashed box is a night with no record.</p>
+  <details class="in-words"><summary class="small">In words</summary>
+  <ul class="sentences">
+    {% for n in d.nights %}<li>{{ n.day.strftime("%a %b %-d") }}: {% if n.actual_h is none %}no record{% else %}{{ sleepdebt.hm(n.actual_h) }} asleep{% if n.gap_h is not none %}, {{ sleepdebt.hm(n.gap_h) }} {{ "short" if n.gap_h > 0 else "over" }}{% endif %}{% endif %} <span class="muted small">(weight {{ (n.weight * 100)|round(1) }}%)</span></li>{% endfor %}
+  </ul>
+  </details>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="sd-settings-h">
+  <h2 id="sd-settings-h">Your settings</h2>
+  <form method="post" action="/sleep-debt/settings" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Your line (hours of debt that count as behind)
+      <input class="num" type="number" name="threshold_h" step="0.25" min="{{ sleepdebt.THRESHOLD_RANGE[0] }}" max="{{ sleepdebt.THRESHOLD_RANGE[1] }}" value="{{ s.threshold_h }}"></label>
+    <label>Your sleep need, if you'd rather set it (hours; empty to use the learned one)
+      <input class="num" type="number" name="need_h" step="0.05" min="{{ sleepdebt.NEED_RANGE[0] }}" max="{{ sleepdebt.NEED_RANGE[1] }}" value="{{ s.need_h if s.need_h is not none else '' }}"></label>
+    <label><input type="checkbox" name="push" value="on"{% if s.push %} checked{% endif %}> Evening nudge when you're behind, and a morning note when you're back under your line (at most one a day, 3 a week)</label>
+    <label>Nudge time when there's no lights-out time yet
+      <input class="time" type="time" name="fallback_time" value="{{ s.fallback.strftime('%H:%M') }}"></label>
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted small">The nudge comes 2½ hours before tonight's lights-out time, only once last night's sleep has arrived. Push needs reminders on: <a href="/reminders">Reminders</a>.</p>
+</section>
+{% endblock %}
