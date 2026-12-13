@@ -1,7 +1,7 @@
 {# Sleep debt (app/sleepdebt.py, roadmap B21). Arrows say up or down only (glance.py convention). #}
 {% from "_icons.html" import icon, arrow %}
 
-{% macro trend(d) %}{% if d.trend_h is not none and sleepdebt.hm(d.trend_h) != "0 m" %} {{ arrow("up" if d.trend_h > 0 else "down") }}<span class="muted">{{ sleepdebt.hm(d.trend_h) }}</span>{% endif %}{% endmacro %}
+{% macro trend(d) %}{% if d.trend_h is not none and sleepdebt.hm(d.trend_h) != "0 m" %} {{ arrow("up" if d.trend_h > 0 else "down") }} <span class="muted">{{ sleepdebt.hm(d.trend_h) }}</span>{% endif %}{% endmacro %}
 
 {% macro need_line(d) %}{% set n = d.need %}{% if n.source == "set_by_user" %}Sleep need: {{ sleepdebt.hm(n.hours) }} (set by you{% if n.learned.hours is not none %}; learned: {{ sleepdebt.hm(n.learned.hours) }}{% endif %}).{% else %}Sleep need: {{ sleepdebt.hm(n.hours) }}, learned from the median of {{ n.learned.nights }} nights{% if n.learned.rebound_excluded %}, {{ n.learned.rebound_excluded }} rebound night{{ "s" if n.learned.rebound_excluded != 1 }} left out{% endif %}.{% endif %}{% endmacro %}
 
