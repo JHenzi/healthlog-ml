@@ -3,6 +3,19 @@
 Newest first. Status is `pending` until the change is on henzis.com, then
 `published YYYY-MM-DD`. See `README.md` for what belongs here.
 
+## 2026-12 — Discovery: trend removal fixed after an outside review
+Status: pending
+
+An outside review of the Discovery page caught day length "linked" to moods and
+walking. The cause was in the trend removal: weekday averages came off before
+the trend, leaving a 7-day sawtooth, and the rolling mean lagged at the ends of
+every series. The engine now removes a local straight-line trend first, leaves
+out series that are all trend (day length), and drops events with under 8 days
+(a holiday finding rested on 2). New validation tests plant each failure. On the
+real data the false day-length and holiday findings are gone, while the
+stronger links got clearer. Candidate for
+the method section ("how it stays honest").
+
 ## 2026-11 — Trends, "Worth noticing" pins and an earned push (PR #77)
 Status: pending
 

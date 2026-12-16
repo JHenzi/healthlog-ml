@@ -7,7 +7,31 @@ companion lives in `companion/` inside the fork. Design:
 [`companion-app-design.md`](companion-app-design.md). Build plan
 (milestones, tasks, "done when" tests): [`plan.md`](plan.md).
 
-## Now: D1 data completeness (urgent, ahead of everything below)
+## Now: D3 discovery honesty (from the 2026-12-16 page review)
+
+An outside review of the Discovery page (run of 2026-12-16 05:04 UTC: 34,706
+tests, 37 patterns) flagged day length "linked" to ten moods and walking
+measures, a holiday finding resting on about 2 holidays, duplicate cards and
+wording that reads as certainty. Checked against the code: carry-over (effective
+n), weekday removal, one FDR family over every lag and the one-test lag curve
+were already in place; the review guessed at those from the page alone. What it
+did surface were real bugs in the trend removal and the yes/no minimum, plus
+page work. Variants (a scale tracker's mean and its "highest") stay separate
+tests: the engine can't know which one matters (R17), so the page groups them
+instead of the engine suppressing one.
+
+| # | Slice | Status |
+|---|---|---|
+| D3a | **Engine: trend and rare-event fixes.** (1) `residualize` removed weekday means *before* the trend; on a trending series that leaves a 7-day sawtooth that lines up with anything (day length ↔ moods). Now trend first, weekday profile on what's left, fitted in turn (backfitting). (2) The trend is a local straight line over 28 days, not a rolling mean, which lagged at both ends of every series: a shared bend read as a link 20–30% of the time, now ~5%. (3) A series with nothing left after the trend (day length: 2.4% of its spread) sits out the relationship tests (`TREND_ONLY_SHARE`). (4) A yes/no series under 8 yes days was tested as a number instead of dropped (a holiday finding rested on 2 days); now it sits out of the relationship tests and still counts for changes. (5) The lag-curve model's own trend is straight pieces joined every 28 days, not one line (shared bend: 9.5% → 5.8% at p < .05). On one copy of the live data, old vs new engine: 37 → 35 findings; the 10 day-length and holiday ones are gone, and the stronger links got clearer (the test family shrank from 35,276 to 20,787, so expected physiology now clears the bar too, which is what D3c's wording is for) | **done** 2026-12-16 (live: 34 findings, none on day length or holidays) |
+| D3b | **Page: group variants.** One card per pair of measures with "N versions" (mean/highest of one tracker; four mood-valence ↔ tracker pairs); every version one tap away, nothing hidden | next |
+| D3c | **Page: honest wording.** Certainty as its own label next to strength (today "Strong · adjusted p 0.066"); a plain false-alarm line ("about 7 in 100 at this level would be flukes") with q kept in the numbers line; draw the stored lag curve (`details.curve`) instead of "most around 4 days later"; "on days you used" for intensity-type series (blank, not 0, on days without: R7); counts instead of a percent range on yes/no This-week cards, and no percent range below −100%; mid-sentence labels lower only their first letter ("stand Time", "active Energy") | next |
+| D3d | **Maybe later.** Hours worn (hours with a heart-rate reading) as an ordinary series, so the adjusted re-check can pick it as a driver if the data says so (never a fixed covariate, R17). Not doing: a hand-made list of "definitional" pairs (a theory in the engine), dropping day length by name | later |
+
+The midday-rating experiment from the review needs no code: a "Day so far"
+scale tracker logged before deciding anything, and the engine finds what it
+finds.
+
+## D1 data completeness
 
 Found 2026-12-01. Daily step totals run well under Apple's (11/29: 930 vs
 1,329; 11/30: about 2.2k vs 6,142). Every sum metric is affected the same way.

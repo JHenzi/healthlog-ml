@@ -60,6 +60,24 @@ def test_residualize_removes_the_weekday_profile():
     assert resid.abs().max() < 1e-9
 
 
+@pytest.mark.parametrize("span", [10, 12, 26, 27, 28, 60])
+def test_residualize_handles_spans_shorter_and_longer_than_the_trend_window(span):
+    start = dt.date(2026, 6, 1)
+    values = {start + dt.timedelta(days=i): float(i % 5) + 0.1 * i for i in range(span) if i % 4 != 3}
+    resid = residualize(as_daily(values))
+    assert len(resid) == len(values)
+    assert np.isfinite(resid.to_numpy()).all()
+
+
+def test_residualize_leaves_nothing_of_a_straight_line_or_a_gentle_bend():
+    start = dt.date(2026, 6, 1)
+    line = {start + dt.timedelta(days=i): 3.0 + 0.2 * i for i in range(90)}
+    assert residualize(as_daily(line)).abs().max() < 1e-9  # a local line follows a line to both edges
+    bend = {start + dt.timedelta(days=i): 12 + 2.9 * np.sin(2 * np.pi * (i + 120) / 365) for i in range(150)}
+    raw = as_daily(bend)
+    assert residualize(raw).std() < 0.01 * raw.std()
+
+
 def test_lag1_autocorr_uses_consecutive_days_only():
     s = as_daily({dt.date(2026, 6, 1) + dt.timedelta(days=i): float(i) for i in range(30)})
     assert lag1_autocorr(s) == pytest.approx(1.0)

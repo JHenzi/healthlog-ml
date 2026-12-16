@@ -13,6 +13,10 @@ RHO_FLOOR = 0.25  # |Spearman rho| below this is never reported, however small p
 CLIFF_FLOOR = 0.25  # |Cliff's delta| floor for yes/no comparisons
 TREND_WINDOW_DAYS = 28  # centred rolling mean removed as the slow trend
 TREND_MIN_PERIODS = 7
+# A series whose residual (trend and weekday profile removed) keeps less than this share of its spread is all trend
+# (day length: 2.4%; the next smoothest, temperature, keeps ~40%). It has no day-to-day movement to link, so it
+# sits out the relationship tests; its changes over weeks and months are still reported.
+TREND_ONLY_SHARE = 0.10
 # Autocorrelation lags summed for the effective sample size. One lag was measurably too optimistic on
 # autocorrelated noise (11% false positives at p<.05); ten lags are calibrated (~5%), see tests/stats.
 NEFF_MAX_LAG = 10
@@ -36,6 +40,9 @@ DLM_MAX_LAG = 7
 DLM_DEGREE = 2
 DLM_MIN_DAYS = 56
 DLM_MIN_PEAK = 2
+# The curve model's own trend: straight pieces joined every DLM_TREND_KNOT_DAYS days, so a drift that bends (day
+# length near the solstice, a habit that rises then levels off) isn't left in for the lags to pick up.
+DLM_TREND_KNOT_DAYS = 28
 
 # Adjusted re-check of reported relationships: does a link survive once the series reported as linked to both
 # sides are allowed for? The data picks them (R17), at most ADJUST_MAX_DRIVERS, the most strongly linked first. Not
