@@ -179,6 +179,8 @@ p.error.card { border-top-color: var(--color-accent); }
 .discovery-group:first-of-type { border-top: 2px solid var(--color-rule); }
 .discovery-group > .discovery { border-top: 0; }
 details.versions { margin: 0 0 var(--space-3); }
+.certainty { font-weight: 700; }
+.certainty-borderline { font-style: italic; }
 details.versions summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--color-muted); }
 details.versions .version { display: block; padding: var(--space-2) 0 var(--space-2) var(--space-3); border-left: 2px solid var(--color-divider); margin-top: var(--space-2); color: inherit; text-decoration: none; }
 details.versions .version .meta { display: block; font-size: 13px; color: var(--color-muted); }

@@ -3,6 +3,15 @@
 Newest first. Status is `pending` until the change is on henzis.com, then
 `published YYYY-MM-DD`. See `README.md` for what belongs here.
 
+## 2026-12 — Discovery page: one card per pattern, certainty as its own word
+Status: pending
+
+The Discovery page now groups versions of one pattern (a rating's average and
+its highest) into one card with the others a tap away, nothing hidden. Every
+card gives certainty separately from strength (clear, likely, borderline) with
+the false-alarm rate in plain words, and the run summary says how many of the
+reported patterns to expect to be chance. Candidate for "What you see".
+
 ## 2026-12 — Discovery: trend removal fixed after an outside review
 Status: pending
 

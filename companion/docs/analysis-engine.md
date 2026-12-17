@@ -77,6 +77,12 @@ linked by definition to the families it is built from: the good-day score
   causal or diagnostic words. Each one carries its number of days and a
   strength word. A lint in the tests enforces both (R10, R13). The explain
   view shows the method, effect, raw and adjusted p, and effective n.
+  Strength (the effect size) and certainty (the adjusted p) are separate
+  words on every card: *clear* (q ≤ 0.01), *likely* (≤ 0.05), *borderline*
+  (≤ 0.10), with the false-alarm rate in words ("about 7 in 100 patterns
+  this clear would be chance"), so a strong-looking link on thin evidence
+  doesn't read as certain. A rating summary that exists only on logged days
+  (a tracker's mean or highest) says "only days with … logged".
 - **Every run starts over.** The list is replaced on each run, so a finding
   near the bar can come and go with one more day. The ones that drop out are
   kept in `earlier_insights` with the days they held (roadmap B17,

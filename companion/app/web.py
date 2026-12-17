@@ -528,6 +528,7 @@ def insights_page(
             "cards": _cards(db, list(rows)),
             "ranges": {i.id: glance.likely_range(i) for i in rows},
             "adjusted": {i.id: glance.adjusted(i) for i in rows},
+            "certainty": {i.id: glance.certainty(i.p_adj) for i in rows},
             "run": last_run.value if last_run else None,
             "csrf": session.csrf_token,
             "any": bool(rows),
@@ -567,6 +568,7 @@ def insight_detail(
             "likely": glance.likely_range(insight),
             "lag_bars": glance.lag_bars(insight),
             "adjusted": glance.adjusted(insight),
+            "certainty": glance.certainty(insight.p_adj),
             "csrf": session.csrf_token,
         },
     )
