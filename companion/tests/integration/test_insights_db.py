@@ -146,3 +146,44 @@ def test_insights_pages_and_api(client, db, planted):
     assert "insights" in api and api["earlier"] and {"sentence", "n", "strength", "last_held"} <= set(api["earlier"][0])
     log_only, _ = auth.create_token(db, "t2", "log:coffee")
     assert client.get("/api/insights", headers={"Authorization": f"Bearer {log_only}"}).status_code == 403
+
+
+def test_versions_of_one_pattern_show_as_one_card(client, db, planted):
+    """Mean and lowest mood valence, both linked to steps: one card, the other version one tap away (D3b)."""
+    db.add(
+        FeatureDef(
+            feature="mood.valence_min",
+            label="Mood valence (lowest)",
+            unit=None,
+            source="mood",
+            kind="continuous",
+            family="mood",
+        )
+    )
+
+    def insight(b: str, score: float, sentence: str) -> Insight:
+        return Insight(
+            kind="association",
+            horizon="day",
+            feature_a="hl.step_count",
+            feature_b=b,
+            lag=0,
+            method="spearman",
+            effect=0.5,
+            p=0.001,
+            p_adj=0.01,
+            n=90,
+            strength="strong",
+            score=score,
+            sentence=sentence,
+            details={},
+            first_seen=TODAY,
+            last_seen=TODAY,
+        )
+
+    db.add_all([insight("mood.valence_mean", 2.0, "Lead version."), insight("mood.valence_min", 1.0, "Other one.")])
+    db.flush()
+    _sign_in(client, db)
+    page = client.get("/insights").text
+    assert page.count('class="discovery-group"') == 1 and "2 versions of this pattern" in page
+    assert page.index("Lead version.") < page.index("Other one.")

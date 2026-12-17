@@ -175,6 +175,13 @@ p.error.card { border-top-color: var(--color-accent); }
 .discovery .tags { display: flex; gap: var(--space-1); margin-bottom: var(--space-2); flex-wrap: wrap; }
 .discovery .claim { font-weight: 800; font-size: 17px; line-height: 1.25; margin-bottom: var(--space-1); }
 .discovery .meta { font-size: 13px; color: var(--color-muted); }
+.discovery-group { border-top: 1px solid var(--color-divider); }
+.discovery-group:first-of-type { border-top: 2px solid var(--color-rule); }
+.discovery-group > .discovery { border-top: 0; }
+details.versions { margin: 0 0 var(--space-3); }
+details.versions summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--color-muted); }
+details.versions .version { display: block; padding: var(--space-2) 0 var(--space-2) var(--space-3); border-left: 2px solid var(--color-divider); margin-top: var(--space-2); color: inherit; text-decoration: none; }
+details.versions .version .meta { display: block; font-size: 13px; color: var(--color-muted); }
 
 /* — buttons: square, outlined, labels flush left — */
 button, a.button {

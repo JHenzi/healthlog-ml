@@ -31,7 +31,8 @@
 {% for title, items in sections %}{% if items %}
 <section class="card">
   <h2>{{ title }}</h2>
-  {% for i in items %}
+  {% for group in items %}{% set i = group[0] %}
+  <div class="discovery-group">
   <a class="discovery glance" href="/insights/{{ i.id }}">
     {{ discovery_head(cards[i.id], i.n, preliminary_days) }}
     <p class="detail-line">{{ i.sentence }}</p>
@@ -39,6 +40,16 @@
     {% if adjusted[i.id] %}<p class="recheck recheck-{{ adjusted[i.id].verdict }}">{{ adjusted[i.id].text|capitalize }}</p>{% endif %}
     <p class="meta">{{ i.strength|capitalize }} · adjusted p {{ "%.2g"|format(i.p_adj) }}{% if i.first_seen %} · since {{ i.first_seen.strftime("%b %-d") }}{% endif %} · Inspect evidence ›</p>
   </a>
+  {% if group|length > 1 %}
+  <details class="versions">
+    <summary>{{ group|length }} versions of this pattern</summary>
+    <p class="muted small">The same two measures, summed up differently for the day (mean, highest, evening or morning …). Each was tested on its own and cleared the bar; the strongest is shown above.</p>
+    {% for v in group[1:] %}
+    <a class="version" href="/insights/{{ v.id }}"><span class="detail-line">{{ v.sentence }}</span> <span class="meta">{{ v.strength|capitalize }} · adjusted p {{ "%.2g"|format(v.p_adj) }} ›</span></a>
+    {% endfor %}
+  </details>
+  {% endif %}
+  </div>
   {% endfor %}
 </section>
 {% endif %}{% endfor %}

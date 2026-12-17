@@ -69,7 +69,10 @@ linked by definition to the families it is built from: the good-day score
   week/month changes and weekday rhythm.
 - **One line per pair.** Of a pair's same-day and next-day results, only
   the strongest is shown. The others are tested (and count in the FDR
-  family) but not repeated.
+  family) but not repeated. Versions of one measure (a scale tracker's mean
+  and highest, mood valence mean and lowest) are separate series and each is
+  tested (R17); the page shows the findings that pair the same two measures
+  as one card, with the other versions one tap away (`glance.group_versions`).
 - **Wording.** Sentences say *tends to*, *goes with*, *is followed by*, never
   causal or diagnostic words. Each one carries its number of days and a
   strength word. A lint in the tests enforces both (R10, R13). The explain
