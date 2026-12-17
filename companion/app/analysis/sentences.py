@@ -32,13 +32,18 @@ def value(v: float, meta: FeatureMeta) -> str:
     return fmt(v, meta.unit)
 
 
+def _lower(word: str) -> str:
+    """'Stand' → 'stand'; acronyms and mixed words (VO2, REM, PM2.5) stay as they are."""
+    return word.lower() if word[:1].isupper() and word[1:] == word[1:].lower() and word[1:].isalpha() else word
+
+
 def name(meta: FeatureMeta) -> str:
-    """A feature's label as it reads mid-sentence."""
-    return (
-        meta.label[0].lower() + meta.label[1:]
-        if meta.label[:1].isupper() and not meta.label[1:2].isupper()
-        else meta.label
-    )
+    """A feature's label as it reads mid-sentence. Apple's metric names come in Title Case ("Stand Time"), so every
+    word is lowered; a tracker's name is yours and may hold a name ("Walks with Sam"), so only its first word is."""
+    words = meta.label.split(" ")
+    if not meta.family.startswith("tracker"):
+        return " ".join(_lower(w) for w in words)
+    return " ".join([_lower(words[0]), *words[1:]])
 
 
 def happening(feature: str, meta: FeatureMeta) -> str:
@@ -53,7 +58,7 @@ def happening(feature: str, meta: FeatureMeta) -> str:
         tracker, tag = meta.label.split(": ", 1)
         if feature.startswith(DAY_TAG_PREFIX):
             return f"you tagged the day “{tag}”"
-        return f"you tagged “{tag}” on {name(FeatureMeta(tracker))}"
+        return f"you tagged “{tag}” on {name(FeatureMeta(tracker, family='tracker'))}"
     return f"{name(meta)} was logged"
 
 
@@ -69,10 +74,24 @@ def _days(on: int, known: int, span: int, recent: bool) -> str:
     return f"{on} of {known} recorded days in the {window}"
 
 
-def _evidence(f: Finding) -> str:
+# A tracker's per-day summary of a rating (mean, highest, strongest) exists only on days it was logged: never 0 on
+# the other days (R7: missing is not zero). Such a link speaks only for those days, so the sentence says so.
+LOGGED_ONLY_SUFFIXES = (".mean", ".max", ".max_intensity")
+
+
+def logged_only(feature: str) -> bool:
+    return feature.startswith("tracker.") and feature.endswith(LOGGED_ONLY_SUFFIXES)
+
+
+def _evidence(f: Finding, meta: Mapping[str, FeatureMeta] | None = None) -> str:
     if f.n_a is not None and f.n_b is not None:
-        return f"{f.n_a} vs {f.n_b} days, {f.strength}"
-    return f"{f.n} days, {f.strength}"
+        days = f"{f.n_a} vs {f.n_b} days"
+    else:
+        days = f"{f.n} days"
+    only = [name(meta[x]) for x in (f.a, f.b) if x and meta and x in meta and logged_only(x)]
+    if only:
+        days += f", only days with {only[0]} logged"
+    return f"{days}, {f.strength}"
 
 
 def association(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
@@ -82,19 +101,19 @@ def association(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
         peak = f.details["peak"]
         return (
             f"Higher {name(a)} tends to be followed by {direction} {name(b)} over the next days, "
-            f"most around {peak} days later ({_evidence(f)})."
+            f"most around {peak} days later ({_evidence(f, meta)})."
         )
     if f.method == "spearman":
         direction = "higher" if f.effect > 0 else "lower"
         if f.lag == 0:
-            return f"Days with higher {name(a)} tend to have {direction} {name(b)} ({_evidence(f)})."
-        return f"Higher {name(a)} tends to be followed by {direction} {name(b)} the next day ({_evidence(f)})."
+            return f"Days with higher {name(a)} tend to have {direction} {name(b)} ({_evidence(f, meta)})."
+        return f"Higher {name(a)} tends to be followed by {direction} {name(b)} the next day ({_evidence(f, meta)})."
     if f.method == "fisher":
         w, wo = f.details["rate_with"], f.details["rate_without"]
         when = "the next day" if f.lag else "on the same day"
         return (
             f"When {happening(f.a, a)}, {happening(f.b, b)} {when} on {w:.0%} of days, "
-            f"against {wo:.0%} otherwise ({_evidence(f)})."
+            f"against {wo:.0%} otherwise ({_evidence(f, meta)})."
         )
     # Mann-Whitney: one side is a yes/no event.
     higher = "higher" if f.effect > 0 else "lower"
@@ -104,17 +123,17 @@ def association(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
         lead = f"On days {happening(f.a, a)}" if f.lag == 0 else f"The day after {happening(f.a, a)}"
         return (
             f"{lead}, {name(cont)} tended to be {higher}: median {value(mw, cont)} vs {value(mwo, cont)} "
-            f"({_evidence(f)})."
+            f"({_evidence(f, meta)})."
         )
     cont = a  # measure on day t, event on t + lag
     if f.lag == 0:
         return (
             f"On days {happening(f.b, b)}, {name(cont)} tended to be {higher}: median {value(mw, cont)} vs "
-            f"{value(mwo, cont)} ({_evidence(f)})."
+            f"{value(mwo, cont)} ({_evidence(f, meta)})."
         )
     return (
         f"The day before {happening(f.b, b)}, {name(cont)} tended to be {higher}: median {value(mw, cont)} vs "
-        f"{value(mwo, cont)} ({_evidence(f)})."
+        f"{value(mwo, cont)} ({_evidence(f, meta)})."
     )
 
 

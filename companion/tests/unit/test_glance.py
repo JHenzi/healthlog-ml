@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.glance import card, group_versions, icon_for, likely_range, measure_key
+from app.glance import card, certainty, group_versions, icon_for, likely_range, measure_key
 from app.models import FeatureDef, Insight
 
 
@@ -180,3 +180,20 @@ def test_a_change_and_a_relationship_on_the_same_measure_stay_apart():
 
 def test_a_series_without_a_definition_is_its_own_measure():
     assert measure_key("x.unknown", {}) == ("x.unknown",)
+
+
+def test_certainty_is_its_own_word_with_the_false_alarm_rate_in_words():
+    assert (certainty(0.004).word, certainty(0.004).flukes) == (
+        "clear",
+        "fewer than 1 in 100 patterns this clear would be chance",
+    )
+    assert certainty(0.014).word == "likely" and certainty(0.014).flukes.startswith("about 1 in 100")
+    assert certainty(0.066).word == "borderline" and certainty(0.066).flukes.startswith("about 7 in 100")
+
+
+def test_a_change_range_never_reads_below_minus_100_percent_and_yes_no_changes_have_none():
+    details = {"pct": -80.0, "pct_ci": [-118.0, -44.0], "base_mean": 55.0, "recent_mean": 11.0}
+    r = likely_range(_insight(kind="change", feature_b=None, details=details))
+    assert r.text.startswith("−100% to −44%")
+    yes_no = details | {"yes_no": True}
+    assert likely_range(_insight(kind="change", feature_b=None, details=yes_no)) is None

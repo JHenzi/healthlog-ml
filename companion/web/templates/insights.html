@@ -6,9 +6,9 @@
 <section class="card">
   <p class="kicker">Discovery</p>
   <h1>Discoveries</h1>
-  <p>Patterns in your own data, strongest first. These are associations: they say what tends to go together, not what drives what. Each one shows how many days it rests on.</p>
+  <p>Patterns in your own data, strongest first. These are associations: they say what tends to go together, not what drives what, and a same-day link can run either way. Each one shows how many days it rests on, how strong it is, and how sure: <em>clear</em>, <em>likely</em> or <em>borderline</em>.</p>
   {% if run %}
-  <p class="muted small">Last run {{ run.computed_at[:16].replace("T", " ") }} UTC: {{ "{:,}".format(run.tests) }} patterns tested across {{ run.eligible }} of {{ run.features }} series (a series needs at least {{ run.min_days }} days of data); {{ run.reported }} cleared the bar of at most {{ (run.fdr_q * 100)|round|int }}% false discoveries. Runs again tonight at 04:15.</p>
+  <p class="muted small">Last run {{ run.computed_at[:16].replace("T", " ") }} UTC: {{ "{:,}".format(run.tests) }} patterns tested across {{ run.eligible }} of {{ run.features }} series (a series needs at least {{ run.min_days }} days of data); {{ run.reported }} cleared the bar of at most {{ (run.fdr_q * 100)|round|int }}% false discoveries, so expect up to about {{ [(run.reported * run.fdr_q)|round|int, 1]|max }} of them to be chance. Runs again tonight at 04:15.</p>
   {% endif %}
   <form method="post" action="/refresh" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/insights">
@@ -38,14 +38,14 @@
     <p class="detail-line">{{ i.sentence }}</p>
     {{ range_bar(ranges[i.id]) }}
     {% if adjusted[i.id] %}<p class="recheck recheck-{{ adjusted[i.id].verdict }}">{{ adjusted[i.id].text|capitalize }}</p>{% endif %}
-    <p class="meta">{{ i.strength|capitalize }} · adjusted p {{ "%.2g"|format(i.p_adj) }}{% if i.first_seen %} · since {{ i.first_seen.strftime("%b %-d") }}{% endif %} · Inspect evidence ›</p>
+    <p class="meta"><span class="certainty certainty-{{ certainty[i.id].word }}">{{ certainty[i.id].word|capitalize }}</span> · {{ i.strength }} · {{ certainty[i.id].flukes }} (q {{ "%.2g"|format(i.p_adj) }}){% if i.first_seen %} · since {{ i.first_seen.strftime("%b %-d") }}{% endif %} · Inspect evidence ›</p>
   </a>
   {% if group|length > 1 %}
   <details class="versions">
     <summary>{{ group|length }} versions of this pattern</summary>
     <p class="muted small">The same two measures, summed up differently for the day (mean, highest, evening or morning …). Each was tested on its own and cleared the bar; the strongest is shown above.</p>
     {% for v in group[1:] %}
-    <a class="version" href="/insights/{{ v.id }}"><span class="detail-line">{{ v.sentence }}</span> <span class="meta">{{ v.strength|capitalize }} · adjusted p {{ "%.2g"|format(v.p_adj) }} ›</span></a>
+    <a class="version" href="/insights/{{ v.id }}"><span class="detail-line">{{ v.sentence }}</span> <span class="meta">{{ certainty[v.id].word|capitalize }} · {{ v.strength }} · q {{ "%.2g"|format(v.p_adj) }} ›</span></a>
     {% endfor %}
   </details>
   {% endif %}

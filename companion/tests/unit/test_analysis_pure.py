@@ -20,7 +20,7 @@ from app.analysis.pure import (
     residualize,
     shift_days,
 )
-from app.analysis.sentences import happening, sentence
+from app.analysis.sentences import happening, name, sentence
 
 FORBIDDEN = re.compile(r"\b(cause[sd]?|causing|because|leads? to|due to|results? in|diagnos\w*)\b", re.IGNORECASE)
 
@@ -252,7 +252,8 @@ def test_every_sentence_has_evidence_and_association_wording_only():
     for f in _findings():
         line = sentence(f, META)
         assert not FORBIDDEN.search(line), line
-        assert re.search(r"\(\d+ (vs \d+ )?days, (weak|moderate|strong)\)\.$|; \d+ vs \d+ days, \w+\)\.$", line), line
+        evidence = r"\(\d+ (vs \d+ )?days(, only days with [^,]+ logged)?, (weak|moderate|strong)\)\.$"
+        assert re.search(evidence + r"|; \d+ vs \d+ days, \w+\)\.$", line), line
 
 
 def test_calendar_events_read_as_events():
@@ -337,3 +338,25 @@ def test_a_yes_no_weekday_pattern_reads_as_shares_of_days():
 def test_a_tag_on_another_tracker_names_its_tracker():
     meta = FeatureMeta("Symptoms: Headache", kind="count", family="t")
     assert happening("tracker.symptoms.tag.headache", meta) == "you tagged “Headache” on symptoms"
+
+
+def test_apple_metric_names_read_in_lower_case_and_tracker_names_keep_theirs():
+    assert name(FeatureMeta("Stand Time", family="activity")) == "stand time"
+    assert name(FeatureMeta("VO2 Max", family="vital")) == "VO2 max"
+    assert name(FeatureMeta("Fine particles PM2.5 (mean)", family="weather")) == "fine particles PM2.5 (mean)"
+    assert name(FeatureMeta("Walks With Sam", family="tracker:walks")) == "walks With Sam"
+
+
+def test_a_rating_that_exists_only_on_logged_days_says_so():
+    meta = {
+        "tracker.pain.max": FeatureMeta("Pain (highest)", family="tracker:pain"),
+        "hl.step_count": FeatureMeta("Steps", family="activity"),
+    }
+    f = Finding(
+        "association", "day", "hl.step_count", "tracker.pain.max", 0, "spearman", -0.5, 0.001, 40, strength="strong"
+    )
+    line = sentence(f, meta)
+    assert (
+        line == "Days with higher steps tend to have lower pain (highest) "
+        "(40 days, only days with pain (highest) logged, strong)."
+    )

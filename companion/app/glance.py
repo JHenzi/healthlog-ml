@@ -91,8 +91,14 @@ def likely_range(i: Insight) -> Range | None:
         lo, hi = details["ci"]
         est, scale, words = i.effect, (-1.0, 1.0), "{} to {} (0 is no link)"
         text = words.format(_signed(lo, ".2f"), _signed(hi, ".2f"))
+    elif i.kind == "change" and details.get("yes_no"):
+        return (
+            None  # the sentence gives the day counts ("on 0 of the last 7 days"); a % range on 0s and 1s doesn't read
+        )
     elif i.kind == "change" and details.get("pct_ci"):
         lo, hi = details["pct_ci"]
+        if details.get("base_mean", 0.0) >= 0 and details.get("recent_mean", 0.0) >= 0:
+            lo = max(lo, -100.0)  # a quantity that can't go negative can't fall by more than all of it
         est = details.get("pct", 0.0)
         bound = max(abs(lo), abs(hi), abs(est), 10.0) * 1.15
         scale = (-bound, bound)
@@ -106,6 +112,24 @@ def likely_range(i: Insight) -> Range | None:
     else:
         return None
     return Range(_x(lo, *scale), _x(hi, *scale), _x(est, *scale), _x(0.0, *scale), text, lo > 0 or hi < 0)
+
+
+@dataclass(frozen=True)
+class Certainty:
+    word: str  # clear | likely | borderline
+    flukes: str  # the adjusted p in words: "about 7 in 100 patterns this clear would be chance"
+
+
+# Adjusted p (Benjamini-Hochberg q) → a word. Separate from strength, which is the effect size: a strong-looking link
+# can still be borderline (D3c).
+CERTAINTY_BANDS = ((0.01, "clear"), (0.05, "likely"), (1.0, "borderline"))
+
+
+def certainty(p_adj: float) -> Certainty:
+    word = next(w for top, w in CERTAINTY_BANDS if p_adj <= top)
+    k = round(p_adj * 100)
+    count = "fewer than 1 in 100" if k < 1 else f"about {k} in 100"
+    return Certainty(word, f"{count} patterns this clear would be chance")
 
 
 # Insights stored before the engine recorded labels name only these two drivers.
