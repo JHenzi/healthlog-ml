@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.glance import card, icon_for, likely_range
+from app.glance import card, group_versions, icon_for, likely_range, measure_key
 from app.models import FeatureDef, Insight
 
 
@@ -141,3 +141,42 @@ def test_a_drop_is_not_a_spike():
 def test_a_clock_time_change_range_is_in_minutes():
     r = likely_range(_insight(kind="change", feature_b=None, details={"shift_min": 40.0, "shift_ci": [22.0, 58.0]}))
     assert r.text == "+22 to +58 min (0 is no change)" and r.clear
+
+
+VERSION_DEFS = DEFS | {
+    "tracker.pain.mean": FeatureDef(feature="tracker.pain.mean", label="Pain", family="tracker:pain"),
+    "tracker.pain.max": FeatureDef(feature="tracker.pain.max", label="Pain (highest)", family="tracker:pain"),
+    "mood.valence_mean": FeatureDef(feature="mood.valence_mean", label="Mood valence (mean)", family="mood"),
+    "mood.valence_min": FeatureDef(feature="mood.valence_min", label="Mood valence (lowest)", family="mood"),
+    "tracker.coffee.first_time": FeatureDef(
+        feature="tracker.coffee.first_time",
+        label="Coffee (first time)",
+        unit="min after midnight",
+        family="tracker:coffee",
+    ),
+}
+
+
+def test_versions_of_one_pattern_share_a_card_and_nothing_is_dropped():
+    rows = [
+        _insight(id=1, feature_a="mood.valence_min", feature_b="tracker.pain.max"),
+        _insight(id=2, feature_a="sleep.total_h", feature_b="tracker.coffee.total"),
+        _insight(id=3, feature_a="tracker.pain.mean", feature_b="mood.valence_mean"),  # sides swapped: same pattern
+        _insight(id=4, feature_a="mood.valence_mean", feature_b="tracker.pain.max"),
+        _insight(id=5, feature_a="sleep.total_h", feature_b="tracker.coffee.first_time"),  # a clock time: its own
+    ]
+    groups = group_versions(rows, VERSION_DEFS)
+    assert [[i.id for i in g] for g in groups] == [[1, 3, 4], [2], [5]]
+
+
+def test_a_change_and_a_relationship_on_the_same_measure_stay_apart():
+    rows = [
+        _insight(id=1, kind="change", horizon="week", feature_a="tracker.pain.mean", feature_b=None),
+        _insight(id=2, kind="change", horizon="week", feature_a="tracker.pain.max", feature_b=None),
+        _insight(id=3, kind="change", horizon="month", feature_a="tracker.pain.max", feature_b=None),
+    ]
+    assert [[i.id for i in g] for g in group_versions(rows, VERSION_DEFS)] == [[1, 2], [3]]
+
+
+def test_a_series_without_a_definition_is_its_own_measure():
+    assert measure_key("x.unknown", {}) == ("x.unknown",)

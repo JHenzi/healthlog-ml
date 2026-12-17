@@ -6,9 +6,11 @@ direction, never a judgement: whether "up" is good is for the person to decide.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
+from .clock import is_clock
 from .models import FeatureDef, Insight
 from .trackers import tag_slug
 
@@ -278,3 +280,28 @@ def clumps(
                 )
             )
     return sorted(out, key=lambda c: (-len(c.tags), -c.links))
+
+
+# --- versions of one pattern (D3b) -------------------------------------------
+# The engine tests every series (R17): a scale tracker's mean and its highest, the mood valence mean and lowest. It
+# can't know which one matters, so it reports each; the page shows them as one card with its versions one tap away.
+
+
+def measure_key(feature: str, defs: Mapping[str, FeatureDef]) -> tuple:
+    """What a series measures, without how the day is summarised: its family and its label up to the brackets,
+    clock times apart (coffee's first time is a different measure from how much coffee)."""
+    d = defs.get(feature)
+    if d is None:
+        return (feature,)
+    stem = re.sub(r"\s*\([^)]*\)\s*$", "", d.label).strip().casefold()
+    return (d.family, stem, is_clock(d.unit))
+
+
+def group_versions(insights: Sequence[Insight], defs: Mapping[str, FeatureDef]) -> list[list[Insight]]:
+    """Insights saying the same thing about the same two measures, strongest first in each group; groups keep the
+    order of their strongest member. Nothing is dropped."""
+    groups: dict[tuple, list[Insight]] = {}
+    for i in insights:
+        sides = frozenset(measure_key(f, defs) for f in (i.feature_a, i.feature_b) if f)
+        groups.setdefault((i.kind, i.horizon, sides), []).append(i)
+    return list(groups.values())

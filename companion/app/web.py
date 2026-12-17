@@ -509,7 +509,10 @@ def insights_page(
     if (redirect := _signed_in(session)) is not None:
         return redirect
     rows = db.execute(sa.select(Insight).order_by(Insight.score.desc())).scalars().all()
-    sections = [(title, [i for i in rows if keep(i)]) for title, keep in INSIGHT_SECTIONS]
+    features = {f for i in rows for f in (i.feature_a, i.feature_b) if f}
+    defs = {d.feature: d for d in db.execute(sa.select(FeatureDef).where(FeatureDef.feature.in_(features))).scalars()}
+    # Each section as groups: one card per pattern, its other versions (mean / highest …) one tap away (D3b).
+    sections = [(title, glance.group_versions([i for i in rows if keep(i)], defs)) for title, keep in INSIGHT_SECTIONS]
     earlier = (
         db.execute(sa.select(EarlierInsight).order_by(EarlierInsight.dropped_on.desc(), EarlierInsight.n.desc()))
         .scalars()
