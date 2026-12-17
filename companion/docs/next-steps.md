@@ -343,6 +343,12 @@ issue goes into `build.py` first.
 
 ### 4.5 Found along the way (do when convenient)
 
+- **A change from a zero baseline is never reported** (found 2026-12-16,
+  building D3a). `engine._changes` sets `pct = 0` when the base window's mean
+  is 0, so "on 5 of the last 7 days, none in the 28 before" can't clear the
+  15% floor. For yes/no series the day counts are the natural size (Cliff's
+  δ is already there); decide a floor for them, with a stats test.
+
 - **Sleep need: does the rebound rule help on real nights?** (found
   2026-12-10, building B21). On synthetic nights it halves the bias only when
   rebound sleep outlasts the deficit; with 1–2 long rebound nights it pulls

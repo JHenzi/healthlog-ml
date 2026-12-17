@@ -119,6 +119,66 @@ def test_shared_trend_is_not_a_relationship():
     assert _rate(check) <= 0.1
 
 
+def test_a_series_that_is_all_trend_is_not_related_to_anything():
+    """Day length moves only with the season. Its weekday means were once taken before the trend, which left a
+    7-day sawtooth that lined up with other trending series (measured: 20 of 20 datasets here); now the trend
+    comes off first, and a series with nothing left after it sits out the relationship tests (TREND_ONLY_SHARE)."""
+    days = np.arange(DAYS)
+    day_length = 12 + 2.9 * np.sin(2 * np.pi * (days + 200 - 80) / 365)  # mid-July into December, bending
+
+    def check(seed: int) -> bool:
+        rng = np.random.default_rng(4500 + seed)
+        values = {"day_length": _series(np.round(day_length, 3))}
+        trends = {f"f{i}": np.linspace(0, 6 * rng.choice([-1, 1]), DAYS) for i in range(6)}
+        values |= {k: _series(t + 0.25 * _ar1(rng, DAYS, 0.4)) for k, t in trends.items()}
+        found = analyse(values, _meta(list(values)), TODAY)
+        return any(f.kind == "association" and "day_length" in (f.a, f.b) for f in found)
+
+    assert _rate(check) == 0
+
+
+def test_a_rare_event_is_not_tested_as_a_number():
+    """Under MIN_GROUP_DAYS yes days (2 holidays) is too few to compare, also not as a rank correlation on a
+    handful of spikes: the event sits out, however strongly those days line up."""
+
+    def check(seed: int) -> bool:
+        rng = np.random.default_rng(4700 + seed)
+        y = _ar1(rng, DAYS, 0.3)
+        rare = np.zeros(DAYS)
+        top = np.argsort(y)[-4:]  # four yes days, all on the highest y days
+        rare[top] = 1.0
+        found = analyse({"rare": _series(rare), "y": _series(y)}, _meta(["rare", "y"], {"rare": "count"}), TODAY)
+        return _related(found, "rare", "y")
+
+    assert _rate(check) == 0
+
+
+def test_a_rare_event_still_counts_for_a_change():
+    """Sitting out the relationship tests doesn't hide it: 5 of the last 7 days after 2 of the 28 before (7 yes days
+    in all, under MIN_GROUP_DAYS) is still a change."""
+    rare = np.zeros(DAYS)
+    rare[[-30, -18, -7, -5, -4, -2, -1]] = 1.0
+    other = _ar1(np.random.default_rng(4800), DAYS, 0.3)
+    found = analyse({"rare": _series(rare), "y": _series(other)}, _meta(["rare", "y"], {"rare": "count"}), TODAY)
+    assert any(f.kind == "change" and f.a == "rare" and f.horizon == "week" for f in found)
+    assert not _related(found, "rare", "y")
+
+
+def test_a_shared_bending_trend_is_not_a_relationship():
+    """Two series rising and levelling off over the same months. A rolling mean lags such a trend where its window
+    is cut short, at both ends, and the shared lag read as a link (measured 20-30%); a local line doesn't (~5%)."""
+
+    def check(seed: int) -> bool:
+        rng = np.random.default_rng(4100 + seed)
+        bend = 10 * np.sin(1.4 * np.linspace(0, 1, DAYS))
+        x = bend + 0.5 * _ar1(rng, DAYS, 0.3)
+        y = bend + 0.5 * _ar1(rng, DAYS, 0.3)
+        found = analyse({"x": _series(x), "y": _series(y)}, _meta(["x", "y"]), TODAY)
+        return _related(found, "x", "y")
+
+    assert _rate(check) <= 0.12
+
+
 def test_null_autocorrelated_noise_stays_within_the_fdr_target():
     """Twelve independent AR(1) series (phi 0.5): any reported relationship is a false discovery."""
     names = [f"f{i}" for i in range(12)]

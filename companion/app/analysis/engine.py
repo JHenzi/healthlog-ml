@@ -95,6 +95,9 @@ class _Prepared:
     acf: np.ndarray  # residual autocorrelations, lags 1..NEFF_MAX_LAG
     flag: pd.Series | None  # yes/no view (1.0 / 0.0) for yes/no features
     acf_flag: np.ndarray
+    # Sits out the relationship tests (still counts for changes and weekday rhythm): a rare event (fewer than
+    # MIN_GROUP_DAYS yes days), or a series that is all trend (nothing moves from day to day once it's removed).
+    unrelatable: str | None = None  # "rare" | "trend_only"
 
 
 def _prepare(values: Mapping[dt.date, float], meta: FeatureMeta) -> _Prepared | None:
@@ -105,12 +108,23 @@ def _prepare(values: Mapping[dt.date, float], meta: FeatureMeta) -> _Prepared | 
     acf_flag = np.zeros(C.NEFF_MAX_LAG)
     if meta.kind == "count":
         yes = (raw > 0).astype("float64")
-        if yes.sum() >= C.MIN_GROUP_DAYS and (1 - yes).sum() >= C.MIN_GROUP_DAYS:
+        if yes.sum() < C.MIN_GROUP_DAYS:
+            # A rare event (2 holidays, a feeling logged on 4 days) is too few days to compare, and as a number it is a
+            # handful of spikes in zeros: a rank test on that rests on those few days all the same. It still counts
+            # for changes ("on 3 of the last 7 days") and weekday rhythm.
+            return _Prepared(raw, pd.Series(dtype="float64"), acf_flag, None, acf_flag, "rare")
+        if (1 - yes).sum() >= C.MIN_GROUP_DAYS:
             flag, acf_flag = yes, acf(yes)
     resid = residualize(raw)
     if flag is None and (len(resid) < C.MIN_PAIRED_DAYS or resid.nunique() < 3):
         return None
-    return _Prepared(raw, resid, acf(resid), flag, acf_flag)
+    trend_only = flag is None and float(resid.std()) < C.TREND_ONLY_SHARE * float(raw.std())
+    return _Prepared(raw, resid, acf(resid), flag, acf_flag, "trend_only" if trend_only else None)
+
+
+def _relatable(a: str, b: str, prepared: Mapping[str, _Prepared], meta: Mapping[str, FeatureMeta]) -> bool:
+    """Worth relating: not linked by definition, and both can carry a day-to-day link."""
+    return not by_definition(meta[a], meta[b]) and not prepared[a].unrelatable and not prepared[b].unrelatable
 
 
 def _aligned(x: pd.Series, y: pd.Series) -> pd.DataFrame:
@@ -137,7 +151,7 @@ def _group_test(flag: pd.Series, acf_flag: np.ndarray, cont: _Prepared, cont_raw
 def _associations(prepared: dict[str, _Prepared], meta: Mapping[str, FeatureMeta]) -> list[Finding]:
     out: list[Finding] = []
     for a, b in combinations(sorted(prepared), 2):
-        if by_definition(meta[a], meta[b]):
+        if not _relatable(a, b, prepared, meta):
             continue  # total and deep sleep, a tracker's count and its first time, the good-day score and its parts
         for x, y, lag in ((a, b, 0), (a, b, 1), (b, a, 1)):
             finding = _pair(x, y, lag, prepared[x], prepared[y])
@@ -261,11 +275,13 @@ def _lag_curves(prepared: Mapping[str, _Prepared], meta: Mapping[str, FeatureMet
     """
     out: list[Finding] = []
     for x, y in combinations(sorted(prepared), 2):
-        if by_definition(meta[x], meta[y]):
+        if not _relatable(x, y, prepared, meta):
             continue
         fits = []
         for a, b in ((x, y), (y, x)):
-            res = distributed_lag(prepared[a].raw, prepared[b].raw, C.DLM_MAX_LAG, C.DLM_DEGREE, C.DLM_MIN_DAYS)
+            res = distributed_lag(
+                prepared[a].raw, prepared[b].raw, C.DLM_MAX_LAG, C.DLM_DEGREE, C.DLM_MIN_DAYS, C.DLM_TREND_KNOT_DAYS
+            )
             if res is not None:
                 fits.append((res.p, a, b, res))
         if not fits:

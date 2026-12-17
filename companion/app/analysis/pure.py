@@ -2,10 +2,10 @@
 
 Three ideas carry the honesty of the engine:
 
-- **Residuals, not raw values.** Each series loses its weekday profile and a
-  slow (28-day centred) trend before it's related to anything, so "both are
-  higher on weekends" or "both drifted up this month" never look like a link
-  (risks.md C3).
+- **Residuals, not raw values.** Each series loses a slow trend (a local
+  straight line over 28 days) and then its weekday profile before it's
+  related to anything, so "both are higher on weekends" or "both drifted up
+  this month" never look like a link (risks.md C3).
 - **Effective sample size.** Daily health data is autocorrelated; treating 90
   days as 90 independent points overstates significance. Correlation and
   rank tests use Bartlett's effective n from both series' autocorrelations
@@ -36,16 +36,62 @@ def as_daily(values: dict) -> pd.Series:
     return s.sort_index()
 
 
+BACKFIT_MAX_ROUNDS = 25
+
+
+def _rolling_trend(s: pd.Series) -> pd.Series:
+    """Local straight-line fit over a centred TREND_WINDOW_DAYS window, read at each observed day.
+
+    A rolling *mean* lags a trend wherever its window is cut short, at both ends of a series, and two series
+    trending over the same months got the same lag there: 20-30% false links on a shared bend (tests/stats). A
+    local line follows the trend to the edge.
+    """
+    days = (s.index - s.index[0]).days.to_numpy()
+    grid = np.arange(days[-1] + 1, dtype=float)
+    seen, v = np.zeros(len(grid)), np.zeros(len(grid))
+    seen[days], v[days] = 1.0, s.to_numpy()
+    kernel = np.ones(2 * ((TREND_WINDOW_DAYS - 1) // 2) + 1)  # odd, centred: days within ±13
+    half = len(kernel) // 2
+
+    def total(a: np.ndarray) -> np.ndarray:  # window sums; "same" would return the kernel's length on a short span
+        return np.convolve(a, kernel, mode="full")[half : half + len(a)]
+
+    n, st, stt, sv, stv = total(seen), total(seen * grid), total(seen * grid**2), total(v), total(v * grid)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean_t, mean_v = st / n, sv / n
+        sxx = stt - st * mean_t
+        slope = np.where(sxx > 1e-9, (stv - st * mean_v) / sxx, 0.0)
+        line = mean_v + slope * (grid - mean_t)  # each window's straight line, read at its centre
+    line[n < TREND_MIN_PERIODS] = np.nan
+    out = line[days]
+    return pd.Series(out, s.index)
+
+
 def residualize(s: pd.Series) -> pd.Series:
-    """Remove the weekday profile, then a centred rolling-mean trend. Same index as the input's observed days."""
+    """Remove a slow trend (a local line), then the weekday profile of what is left. Same index as the input's
+    observed days.
+
+    Trend first: weekday means taken on a trending series differ only by which weekdays fall early or late in
+    the span, and subtracting them leaves a 7-day sawtooth that correlates with anything (it made day length look
+    linked to moods). A 28-day window doesn't hold whole weeks evenly, so the weekday profile bends the trend a
+    little; the two are fitted in turn until they settle (backfitting), and the final trend is taken on the series
+    without its weekday profile.
+    """
     s = s.dropna()
     if len(s) < TREND_MIN_PERIODS:
         return pd.Series(dtype="float64")
-    weekday_mean = s.groupby(s.index.dayofweek).transform("mean")
-    deweek = s - weekday_mean + s.mean()
-    full = deweek.reindex(pd.date_range(deweek.index.min(), deweek.index.max(), freq="D"))
-    trend = full.rolling(TREND_WINDOW_DAYS, center=True, min_periods=TREND_MIN_PERIODS).mean()
-    return (deweek - trend.reindex(deweek.index)).dropna()
+    weekday = pd.Series(0.0, s.index)
+    for _ in range(BACKFIT_MAX_ROUNDS):  # backfitting: trend and weekday profile, each on what the other leaves
+        trend = _rolling_trend(s - weekday)
+        left = (s - trend).dropna()
+        new = left.groupby(left.index.dayofweek).transform("mean").reindex(s.index).fillna(0.0)
+        new -= new.mean()
+        settled = float((new - weekday).abs().max()) < 1e-9
+        weekday = new
+        if settled:
+            break
+    deweek = s - weekday
+    return (deweek - _rolling_trend(deweek)).dropna()
 
 
 def autocorr(s: pd.Series, lag: int) -> float:
@@ -230,12 +276,25 @@ class LagCurve:
     peak: int  # lag of the largest |effect|
 
 
-def distributed_lag(x: pd.Series, y: pd.Series, max_lag: int, degree: int, min_days: int) -> LagCurve | None:
+def trend_basis(days: np.ndarray, knot_days: int) -> list[np.ndarray]:
+    """A trend of straight pieces joined every ``knot_days`` (a linear spline): the day, then one hinge per inner
+    knot. Knots are spread evenly over the span, so the last piece isn't a short stub fitted to a few days."""
+    span = max(float(days.max()), 1.0)
+    pieces = max(int(round(span / knot_days)), 1)
+    knots = [span * k / pieces for k in range(1, pieces)]
+    return [days / span] + [np.maximum(days - k, 0.0) / span for k in knots]
+
+
+def distributed_lag(
+    x: pd.Series, y: pd.Series, max_lag: int, degree: int, min_days: int, knot_days: int = 10**6
+) -> LagCurve | None:
     """y(t) on x(t), x(t−1) … x(t−max_lag), the lag weights constrained to a polynomial of ``degree`` (Almon).
 
-    Takes the observed values, not the residuals: the weekday profile and a straight-line trend are fitted
-    inside the regression, because the 28-day rolling detrend the other tests use leaves shared structure that
-    a regression on eight lags picks up (8.5% false positives on independent days, see tests/stats). Errors get
+    Takes the observed values, not the residuals: the weekday profile and a trend are fitted inside the
+    regression, because the 28-day rolling detrend the other tests use leaves shared structure that a regression
+    on eight lags picks up (8.5% false positives on independent days, see tests/stats). The trend is straight
+    pieces joined every ``knot_days`` (one straight line by default): a single line left a bending drift, day
+    length near the solstice, for the lags to pick up. Errors get
     an AR(1) model (Cochrane-Orcutt), and the F test for the whole curve (degree + 1 numerator df, one test for
     a week of lags) is shrunk to the effective n of the filtered exposure and residuals.
     """
@@ -247,7 +306,7 @@ def distributed_lag(x: pd.Series, y: pd.Series, max_lag: int, degree: int, min_d
     days = (frame.index - frame.index[0]).days.to_numpy().astype(float)
     weekday = frame.index.dayofweek.to_numpy()
     nuisance = np.column_stack(
-        [np.ones(n), days / max(days.max(), 1.0)] + [(weekday == d).astype(float) for d in range(1, 7)]
+        [np.ones(n), *trend_basis(days, knot_days)] + [(weekday == d).astype(float) for d in range(1, 7)]
     )
     basis = np.vander(np.arange(max_lag + 1) / max_lag, degree + 1, increasing=True)
     curve_cols = frame[list(range(max_lag + 1))].to_numpy() @ basis
@@ -338,9 +397,7 @@ def kruskal_weekday(s: pd.Series, min_per_day: int) -> tuple[float, float, dict[
     s = s.dropna()
     if len(s) < 7 * min_per_day:
         return None
-    full = s.reindex(pd.date_range(s.index.min(), s.index.max(), freq="D"))
-    trend = full.rolling(TREND_WINDOW_DAYS, center=True, min_periods=TREND_MIN_PERIODS).mean().reindex(s.index)
-    detrended = (s - trend + s.mean()).dropna()
+    detrended = (s - _rolling_trend(s) + s.mean()).dropna()
     groups = [g.to_numpy() for _, g in detrended.groupby(detrended.index.dayofweek)]
     if len(groups) < 7 or min(len(g) for g in groups) < min_per_day:
         return None

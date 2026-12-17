@@ -53,12 +53,19 @@ def test_a_link_spread_over_days_is_found_with_its_peak():
     assert np.mean([check(s) for s in SEEDS]) >= 0.8
 
 
-def _size(make) -> float:
+def _size(make, knot_days: int = C.DLM_TREND_KNOT_DAYS) -> float:
     """Share of 400 null datasets where the curve test alone says p < .05 (target 5%; Monte Carlo SE ~1.1%)."""
     hits = []
     for seed in range(400):
         x, y = make(np.random.default_rng(60_000 + seed))
-        res = distributed_lag(as_daily(_series(x)), as_daily(_series(y)), C.DLM_MAX_LAG, C.DLM_DEGREE, C.DLM_MIN_DAYS)
+        res = distributed_lag(
+            as_daily(_series(x)),
+            as_daily(_series(y)),
+            C.DLM_MAX_LAG,
+            C.DLM_DEGREE,
+            C.DLM_MIN_DAYS,
+            knot_days,
+        )
         hits.append(res.p < 0.05)
     return float(np.mean(hits))
 
@@ -95,3 +102,18 @@ def test_a_same_day_link_is_not_reported_as_spread():
         return any(f.method == "distributed_lag" for f in analyse(values, META, TODAY))
 
     assert np.mean([check(s) for s in SEEDS]) <= 0.1
+
+
+def _bend(rng: np.random.Generator) -> np.ndarray:
+    """A drift that rises and levels off (or falls and flattens), like day length into the solstice."""
+    t = np.arange(DAYS) / DAYS
+    return 3.0 * np.sin(np.pi / 2 * t * rng.uniform(1.5, 2.0) + rng.uniform(0, 0.5))
+
+
+def test_the_curve_test_ignores_a_shared_bending_drift():
+    # One straight-line trend left the bend in: measured 9.5% at p < .05; joined pieces (DLM_TREND_KNOT_DAYS) 5.8%.
+    def make(rng):
+        bend = _bend(rng)
+        return bend + _ar1(rng, DAYS, 0.3), bend + _ar1(rng, DAYS, 0.3)
+
+    assert _size(make) <= 0.08

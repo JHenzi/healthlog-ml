@@ -31,10 +31,24 @@ linked by definition to the families it is built from: the good-day score
 
 ## Guardrails
 
-- **Residuals.** Before two series are related, each loses its weekday
-  profile and a 28-day centred trend. "Both are higher on weekends" and "both
-  drifted up this month" are not relationships. The suite plants exactly
-  those confounders and checks they stay quiet.
+- **Residuals.** Before two series are related, each loses a slow trend (a
+  local straight line over 28 days, centred) and then its weekday profile,
+  the two fitted in turn until they settle. "Both are higher on weekends" and
+  "both drifted up this month" are not relationships. The suite plants
+  exactly those confounders, including two trends that bend the same way,
+  and checks they stay quiet. A series with nothing left after the trend
+  (less than 10% of its spread, `TREND_ONLY_SHARE`: day length) has no
+  day-to-day movement to relate and sits out the relationship tests; its
+  week and month changes still count.
+
+  *What the order fixed (2026-12-16).* The weekday profile used to come off
+  first. On a trending series the weekday means differ only by which
+  weekdays fall early or late in the span, and removing them left a 7-day
+  sawtooth that lined up with anything: day length was "linked" to eight
+  moods on the live page. And a rolling *mean* lags a trend where its window
+  is cut short, at both ends of every series, so two series bending over the
+  same months shared that lag: 20–30% false links, about 5% with the local
+  line.
 - **Effective sample size.** Consecutive days are not independent. Spearman
   and Mann-Whitney p-values use Bartlett's effective n over the first ten
   autocorrelation lags. Window comparisons shrink each window's n by the
@@ -47,7 +61,12 @@ linked by definition to the families it is built from: the good-day score
   change is a shift of ≥ 30 min instead of a percentage), weekday
   η² ≥ 0.06. A tiny effect on lots of data stays quiet.
 - **Minimum support.** A series needs 21 days, a yes/no series 8 days on
-  each side, and a change window 70% of its days observed.
+  each side, and a change window 70% of its days observed. An event with
+  fewer than 8 yes days sits out entirely (until 2026-12-16 it fell through
+  to the rank test as a number, a handful of spikes in zeros: 2 holidays,
+  a feeling logged on 4 days). An event that almost always happens (fewer than 8
+  days without) is related as a number. A rare event still counts for
+  week/month changes and weekday rhythm.
 - **One line per pair.** Of a pair's same-day and next-day results, only
   the strongest is shown. The others are tested (and count in the FDR
   family) but not repeated.
@@ -111,7 +130,7 @@ reused the other tests' residuals (weekday profile and a 28-day rolling
 trend removed) and corrected the F test by the effective n. On noise it
 said p < .05 in 8.5% of independent and 11% of autocorrelated datasets: the
 rolling detrend leaves structure shared by both series, and a regression on
-eight lags finds it. Fitting the weekday profile and a straight-line trend
+eight lags finds it. Fitting the weekday profile and a trend
 *inside* the regression, with AR(1) errors (Cochrane-Orcutt) and the F test
 shrunk to the effective n of the filtered exposure and residuals, measures
 4.5% (independent), 4.8% (AR(1) φ = 0.6), 5.8% (shared trend), 6.2% (shared
@@ -119,6 +138,13 @@ weekday pattern) and 8% on very slowly drifting series (φ = 0.9), while
 finding 98.5% of planted spread effects at p < .01. Variants with more
 estimated error parameters (AR(2), AR(3)) or plain differencing were looser
 or weaker; the numbers are in the PR.
+
+**A trend that bends (2026-12-16).** One straight line left a bending drift
+in (day length into the solstice, a habit that rises then levels off), and
+the lags picked it up: 9.5% at p < .05 on two series sharing a bend. The
+trend is now straight pieces joined every 28 days (`DLM_TREND_KNOT_DAYS`,
+knots spread evenly over the span): 5.8% there, with independent and
+autocorrelated noise still at 3.0% and 4.8%.
 
 ## Adjusted re-check
 
@@ -153,8 +179,8 @@ each other. Feature definitions: `app/outside.py`.
 The almanac (`app/almanac.py`) is computed here from the date: day length,
 the moon (share lit), public holidays (yes/no) and days until the next one.
 Day length moves smoothly with the season, so the trend removal leaves
-little of it for the day-level tests; its week/month changes are real and
-reported. Holidays mostly fall on Mondays, so a holiday finding can overlap
+nothing of it (2.4% of its spread) and it sits out the relationship tests;
+its week/month changes are real and reported. Holidays mostly fall on Mondays, so a holiday finding can overlap
 the weekday rhythm; the explain view shows both.
 
 ## The day rating
@@ -308,6 +334,9 @@ push and 200 nightly (`STATS_SEEDS`).
 | planted yes/no effect (+1 SD on 30% of days) | found in ≥ 80% |
 | shared weekday pattern only | reported in ≤ 10% |
 | shared trend only | reported in ≤ 10% |
+| shared bending trend (rises, then levels off) | reported in ≤ 12% (measured: 20–30% with the old rolling mean, ~5% now) |
+| a series that is all trend (day length) beside trending series | never related (the old weekday-first order: 20 of 20 datasets) |
+| an event with 4 yes days, all on the highest days of another series | never related |
 | 12 independent AR(1) series (φ = 0.5): any relationship is false | ≤ 15% of datasets |
 | two planted links among 10 AR(1) series: share of false reports | ≤ 15% on average |
 | weekly level shift found / flat data quiet | ≥ 90% / ≤ 10% |
@@ -317,6 +346,7 @@ push and 200 nightly (`STATS_SEEDS`).
 | a link spread over days 2–4 is found, with its peak at 2–4 days | ≥ 80% |
 | the curve test on noise (independent; AR(1) φ = 0.6) | p < .05 in ≤ 7% of 400 datasets |
 | the curve test with a shared trend or weekday pattern | ≤ 8% |
+| the curve test with a shared bending drift | ≤ 8% (measured: 9.5% with one straight line, 5.8% with joined pieces) |
 | noise through the whole engine reports a spread link | ≤ 15% of datasets |
 | a same-day link is reported as spread | ≤ 10% |
 | a link planted only through sleep reads "largely accounted for" (two measures) | ≥ 85% of the datasets that report it |
