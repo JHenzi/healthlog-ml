@@ -2,7 +2,7 @@
 # python:3.14-slim + s6-overlay v3 (PID 1: clean signal handling + supervision).
 # Two long-run services (uvicorn ingest, APScheduler) plus oneshot init/migrate.
 # PUID/PGID + /config follow the LinuxServer/Unraid convention.
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 # Not tracked by Dependabot: bump the version and both SHA-256 sums together
 # (release checklist in CONTRIBUTING.md). A tarball that doesn't match its sum
@@ -25,7 +25,12 @@ ENV APP_VERSION=${APP_VERSION} \
     PGID=1000 \
     TZ=Europe/Vienna
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Upgrade the base image's Debian packages too, so security fixes land with
+# every build and rebuild instead of waiting for a new python image.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    && apt-get install -y --no-install-recommends \
         bash ca-certificates curl xz-utils tzdata \
     && rm -rf /var/lib/apt/lists/*
 
