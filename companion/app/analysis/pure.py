@@ -156,8 +156,14 @@ def mean_shift(recent: np.ndarray, base: np.ndarray, r1: float) -> MeanShift:
     se = math.sqrt(var_r / ne_r + var_b / ne_b)
     diff = float(np.mean(recent)) - float(np.mean(base))
     df = max(ne_r + ne_b - 2, 2)
+    if se == 0 and diff != 0:
+        # Both windows constant but different (every day of the last 7, none of the 28 before): neither has any
+        # spread to measure the noise by. Under "nothing changed" they share one, so pool them, rather than
+        # claiming p = 0 from no measured noise at all.
+        pooled = float(np.var(np.concatenate([recent, base]), ddof=1))
+        se = math.sqrt(pooled / ne_r + pooled / ne_b)
     if se == 0:
-        return MeanShift(diff, 0.0, df, 1.0 if diff == 0 else 0.0)
+        return MeanShift(diff, 0.0, df, 1.0)
     return MeanShift(diff, se, df, float(2 * stats.t.sf(abs(diff / se), df=df)))
 
 

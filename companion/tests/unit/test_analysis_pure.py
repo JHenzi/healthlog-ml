@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -43,6 +44,14 @@ def test_mean_shift_test_is_stricter_on_autocorrelated_data():
     recent, base = np.array([2.0, 2.5, 3.0, 2.2, 2.8, 2.6, 2.4]), np.linspace(0, 1, 28)
     assert mean_shift_test(recent, base, 0.0) < mean_shift_test(recent, base, 0.7)
     assert mean_shift_test(np.ones(7), np.ones(28), 0.3) == 1.0
+
+
+def test_two_constant_windows_that_differ_get_a_measured_p_not_zero():
+    """Every day of the last 7 after none of the 28 before: no spread within either window, so the noise is
+    measured on both pooled, and more autocorrelation still means less certainty."""
+    p = mean_shift_test(np.ones(7), np.zeros(28), 0.0)
+    assert 0.0 < p < 0.001
+    assert p < mean_shift_test(np.ones(7), np.zeros(28), 0.7) < 1.0
 
 
 def test_cliffs_delta_extremes():
@@ -313,6 +322,28 @@ def test_a_yes_no_change_reads_in_days_not_as_an_average():
     assert not FORBIDDEN.search(line)
     line = sentence(_yes_no_change(5, 26), meta)
     assert "0 of 5 recorded days in the last 7, down from 13 of 26 recorded days in the 28 before" in line
+
+
+def test_a_change_from_none_reads_without_a_percentage():
+    """From 0 on every day before there is no "% above": a tag reads in days, a count in its own unit."""
+    tag = {"tracker.day_tags.tag.walk": FeatureMeta("Day: Walk", kind="count", family="t")}
+    f = replace(
+        _yes_no_change(),
+        effect=0.71,
+        details={"yes_no": True, "from_zero": True, "recent_on": 5, "base_on": 0, "recent_days": 7, "base_days": 28},
+    )
+    assert sentence(f, tag) == (
+        "You tagged the day “Walk” on 5 of the last 7 days, up from 0 of the 28 days before (7 vs 28 days, strong)."
+    )
+    meta = {"tracker.coffee.total": FeatureMeta("Coffee", "cups", kind="count", family="t")}
+    f = replace(
+        f,
+        a="tracker.coffee.total",
+        details={"from_zero": True, "recent_mean": 1.9, "base_mean": 0.0, "recent_days": 7, "base_days": 28},
+    )
+    line = sentence(f, meta)
+    assert "up from 0 on every one of the 28 days before (7 vs 28 days, strong)." in line
+    assert "%" not in line and not FORBIDDEN.search(line)
 
 
 def test_a_yes_no_weekday_pattern_reads_as_shares_of_days():

@@ -3,6 +3,16 @@
 Newest first. Status is `pending` until the change is on henzis.com, then
 `published YYYY-MM-DD`. See `README.md` for what belongs here.
 
+## 2026-12 — Changes from zero are reported, in days
+Status: pending
+
+"On 5 of the last 7 days, none in the 28 before" was never reported: a
+percentage of nothing doesn't exist, so the engine called it 0% and its 15%
+floor held it back. Yes/no changes are now sized and floored in days (a third
+of the window's days must differ), and a count that starts from zero carries no
+percentage at all. New validation tests plant such a change and check that one
+or two stray days never fire. Candidate for the method section.
+
 ## 2026-12 — Discovery page: one card per pattern, certainty as its own word
 Status: pending
 

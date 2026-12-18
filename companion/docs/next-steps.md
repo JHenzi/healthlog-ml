@@ -417,11 +417,12 @@ issue goes into `build.py` first.
 
 ### 4.5 Found along the way (do when convenient)
 
-- **A change from a zero baseline is never reported** (found 2026-12-16,
-  building D3a). `engine._changes` sets `pct = 0` when the base window's mean
-  is 0, so "on 5 of the last 7 days, none in the 28 before" can't clear the
-  15% floor. For yes/no series the day counts are the natural size (Cliff's
-  δ is already there); decide a floor for them, with a stats test.
+- ~~**A change from a zero baseline is never reported**~~: done 2026-12-18.
+  Yes/no changes and changes from 0 on every earlier day are sized and floored
+  in days (Cliff's δ ≥ 0.33, a third of the window's days), with no % at all
+  from zero; two constant windows that differ (7 of 7 after 0 of 28) are no
+  longer skipped as flat. [`analysis-engine.md`](analysis-engine.md),
+  "Changes in days".
 
 - **Sleep need: does the rebound rule help on real nights?** (found
   2026-12-10, building B21). On synthetic nights it halves the bias only when

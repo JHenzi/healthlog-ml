@@ -58,8 +58,9 @@ linked by definition to the families it is built from: the good-day score
   at a 10% false-discovery target (R8).
 - **Effect floors.** |ρ| ≥ 0.25, |Cliff's δ| ≥ 0.25, changes ≥ 15% *and*
   |δ| ≥ 0.33 (a clock time, such as bedtime, has no natural zero, so its
-  change is a shift of ≥ 30 min instead of a percentage), weekday
-  η² ≥ 0.06. A tiny effect on lots of data stays quiet.
+  change is a shift of ≥ 30 min instead of a percentage; a yes/no series, or
+  one at 0 on every earlier day, is floored in days, see "Changes in days"),
+  weekday η² ≥ 0.06. A tiny effect on lots of data stays quiet.
 - **Minimum support.** A series needs 21 days, a yes/no series 8 days on
   each side, and a change window 70% of its days observed. An event with
   fewer than 8 yes days sits out entirely (until 2026-12-16 it fell through
@@ -103,9 +104,50 @@ days widens it:
 | Spearman ρ | Fisher z with Fieller's variance 1.06 / (n − 3), on the effective n |
 | Cliff's δ (yes/no vs a measure) | through the AUC, Hanley-McNeil variance widened by n / effective n |
 | φ (two yes/no series) | Fisher z on n |
-| week / month change | the mean shift's t interval on the effective window sizes, as % of the earlier window (in minutes for a clock time) |
+| week / month change | the mean shift's t interval on the effective window sizes, as % of the earlier window (in minutes for a clock time; none from a zero baseline, where no % exists, and none shown for yes/no series, which read in days) |
 
 Weekday rhythms have no range. Stored in `insights.details` (`ci`, `pct_ci`).
+
+## Changes in days
+
+A change is the recent window's mean against the window before, sized as a
+percentage of that earlier mean. Two kinds of series don't fit that, and
+until 2026-12-18 they could hide the clearest changes there are:
+
+- **From zero.** "On 5 of the last 7 days, none in the 28 before" has no
+  percentage: anything above 0 is infinitely more. The engine set it to 0%,
+  so it never cleared the 15% floor. A count that was 0 on every day of the
+  earlier window (no coffee for four weeks, then most days) had the same
+  problem. Now such a change carries `from_zero` and no `pct` at all, and
+  its sentence says "up from 0 on every one of the 28 days before" (a tag
+  reads in days, as every yes/no change does).
+- **Yes/no series.** A mean of 0s and 1s is the share of days, so the size
+  that reads is in days. For a yes/no series Cliff's δ is exactly the
+  change in that share (recent minus before), so it is the floor:
+  |δ| ≥ 0.33, a third of the window's days, i.e. at least 3 of a week's 7
+  and 10 of a month's 28 more (or fewer) days. With an earlier share above 0
+  the old 15% floor was implied anyway (|%| = |δ| / earlier share ≥ 33%);
+  from zero it was the only thing blocking. For a count from zero, δ is the
+  share of recent days above 0, under the same floor.
+
+Why this floor and not a new one (R17): it is about what one window can
+measure, not about what matters. One or two days in a week can't tell a
+change from chance timing, whatever happened on them, so a rare event with 1
+or 2 yes days in the last week after none before never fires (every
+placement is tested). The p-value still has to clear the FDR family.
+
+**Two constant windows.** 7 of 7 after 0 of 28 was skipped as "flat"
+because each window was constant on its own. Now only a stretch where
+nothing moved at all is skipped. With no spread inside either window there
+is nothing to measure the noise by, so the test pools the two windows
+(under "nothing changed" they share one) rather than claim p = 0.
+
+**What it can't see.** The autocorrelation that shrinks the windows' sizes
+is measured on the whole series. A tag that has never been logged before
+its recent streak (only possible with its days marked by hand, since days
+before a tracker's first entry are unknown, R7) gets its carry-over from the
+streak itself, so 5 days in a row read as one sticky episode and mostly stay
+quiet. With any history before the empty stretch, the change is found.
 
 ## Links spread over days
 
@@ -349,6 +391,10 @@ push and 200 nightly (`STATS_SEEDS`).
 | 12 independent AR(1) series (φ = 0.5): any relationship is false | ≤ 15% of datasets |
 | two planted links among 10 AR(1) series: share of false reports | ≤ 15% on average |
 | weekly level shift found / flat data quiet | ≥ 90% / ≤ 10% |
+| yes/no change from zero (≈ 80% of the last 7 days, none in the 28 before) found | ≥ 90% (measured: 99% of 200) |
+| count change from zero found, with no % | ≥ 85% (measured: 88.5% of 200) |
+| 1 or 2 yes days in the last week after none before | never reported (every placement, 5 histories) |
+| six rare and sticky yes/no and count series, nothing changing: any change | ≤ 15% of datasets (measured: 5% of 200, none from zero) |
 | weekday rhythm found | yes |
 | ρ range covers the planted value (independent / AR(1) φ = 0.6 days) | 90–99% / 88–99% of 400 datasets (measured: 95% / 96%; a range on the plain n covers only 79% on the AR(1) days) |
 | δ range and change range cover the planted value | ≥ 88% of 400 datasets |
