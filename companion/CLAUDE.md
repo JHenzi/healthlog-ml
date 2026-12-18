@@ -127,7 +127,8 @@ Handoff, setup and the work queue: [`docs/next-steps.md`](docs/next-steps.md).
 - Everything, with only Docker on the host (from the repo root):
   `companion/scripts/test.sh [pytest args]`. It starts the throwaway
   `healthlog-testdb` on 127.0.0.1:55432; `STATS_SEEDS=200` runs the engine's
-  validation suite at full strength.
+  validation suite at full strength. `TEST_DB=companion_<slice>_test` gives a
+  checkout (worktree) its own database, so two sessions can test at once.
 - In a venv (in `companion/`): `ruff check . && ruff format --check .`, then
   `COMPANION_TEST_ADMIN_URL=postgresql+psycopg://healthlog:healthlog@127.0.0.1:55432/companion_test python -m pytest -q`.
   The database name must end in `_test`: the suite resets schemas. Never
