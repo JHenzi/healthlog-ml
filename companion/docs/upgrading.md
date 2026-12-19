@@ -108,6 +108,12 @@ about two minutes of downtime. Backup from just before:
 `healthlog-20261118-125023.dump` (restores only into 2.17.2; see Rolling
 back above).
 
+**Done 2026-12-19:** 2.31.0 → 2.32.1 (upstream #145), PostgreSQL 16.15 →
+16.16. Rehearsed inside the deploy on its own fresh backup (same rows;
+rollback to 2.31.0 restored the same rows), then moved live in about two
+minutes. Backup from just before: `healthlog-20261219-033730.dump` (restores
+only into 2.31.0).
+
 The path check (R1) compares against `upstream/dev`, so after a sync only
 our own paths show as changed. Nothing is pulled from his registry, so
 nothing changes until we merge and deploy.

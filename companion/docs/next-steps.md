@@ -17,7 +17,7 @@ risks in [`risks.md`](risks.md), rules in [`../CLAUDE.md`](../CLAUDE.md).
 |---|---|
 | Fork `main` (`JHenzi/healthlog-ml`) | upstream `dev` as of #127 (synced 2026-10-29) + the Companion through reminders, the installable app and in-place forms (fork PRs #1–#50, CI green) |
 | Upstream PRs | all ours merged: #104, #105, #108, #111 (State of Mind), #113, #117 (caffeine, HRV RMSSD), #118 (heart rate notifications, ECG), #126 (Outdoor/Indoor Cycling names). His #116 (symptoms, medications), #119 (German symptom names) #120 (telemetry off), #122 (workout `source` as an object, by marciotoze) and #127 (`rederive-workout-types`) are in too |
-| Live HealthLog | `healthlog-local:f4d271b`, built from the fork (`deploy.sh healthlog build`), schema `0027_timescaledb_telemetry_off`, on TimescaleDB 2.31.0 / PostgreSQL 16.15 (since 2026-11-18) |
+| Live HealthLog | `healthlog-local:f7485ce` (upstream synced to #154), built from the fork (`deploy.sh healthlog build`), schema `0027_timescaledb_telemetry_off`, on TimescaleDB 2.32.1 / PostgreSQL 16.16 (since 2026-12-19) |
 | Live Companion | `healthlog-companion` (web, `127.0.0.1:8020`) and `healthlog-companion-jobs` (04:10 contract check, 04:15 refresh + analysis, and the same refresh within 15 min of new HealthLog data) |
 | Companion DB | schema `companion`; role `companion` read-only on HealthLog; password in `.env` as `COMPANION_DB_PASSWORD` |
 | Data | 106 daily series since 2026-07-15, weather (Cincinnati, since 2026-07-15) and the almanac included; sleep since 2026-09-24 (that is all Apple Health has); 3 heart rate notifications, 6 ECGs; 0 symptoms, 0 medications; workouts since 2026-10-28 (an HAE Workouts automation with workout metrics and route data on) |
@@ -162,7 +162,7 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 | # | Item | V | S | Why here |
 |---|---|---|---|---|
 | 1 | ~~**Sync `upstream/dev`**~~ **done 2026-12-18** (fork PR #90: clean merge, no migrations, HealthLog image on Python 3.15; rehearsal on the 12-18 backup: rows unchanged, contract ok). Was: (26 commits since #138: Grafana 13.3.2, Python deps, CI, README, and our own #148/#149 back). Merge branch, R1 path check, `deploy.sh healthlog build` | 8 | 2 | Everything upstream-facing (8, 9) branches from an up-to-date base; small diff now, bigger every week |
-| 2 | **TimescaleDB 2.31 → 2.32.1** (upstream #145) via `deploy.sh database`, rehearsed with rollback | 5 | 2 | Comes in with item 1; done once with the known-good procedure from 2026-11-18 |
+| 2 | ~~**TimescaleDB 2.31 → 2.32.1**~~ **done 2026-12-19** (move and rollback rehearsed, live in about two minutes; PostgreSQL 16.16). Was: (upstream #145) via `deploy.sh database`, rehearsed with rollback | 5 | 2 | Comes in with item 1; done once with the known-good procedure from 2026-11-18 |
 | 3 | **Parallel-safe tests:** `TEST_DB` override in `scripts/test.sh` (default `companion_test`), so two worktrees can test at once on the same `healthlog-testdb` | 4 | 1 | Needed before a second agent works alongside (see *Working in parallel* below) |
 | 4 | ~~**Hardening guide**~~ **done 2026-12-19**: README *Securing it* (defaults, then a 9-step checklist: tailnet grants, HealthLog's 0.0.0.0 ports and Docker bypassing ufw, token scopes, lost device, backups). Was: for people who install this: README *Securing it* (next to *HTTPS (required)*): the password is already mandatory (no data until `set-password`), HTTPS via `tailscale serve`, keep `127.0.0.1` binds, Tailscale ACLs/grants limiting which devices reach the port, token scopes, lockout settings, `SESSION_DAYS`, backups | 6 | 1 | Secure by default today, but undocumented; cheap |
 | 5 | ~~**Zero-baseline changes never reported**~~ **done 2026-12-18**: yes/no and from-zero changes sized and floored in days (Cliff's δ ≥ 0.33, a third of the window's days); constant windows no longer skipped (analysis-engine.md, *Changes in days*). Was: (§4.5: `engine._changes`, `pct = 0`): a floor in day counts for yes/no series, with a stats test (R8) | 7 | 2 | A correctness bug in what Discovery reports: thumb on the scale |
@@ -170,7 +170,7 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 | 7 | ~~**Day tags over the API**~~ **done 2026-12-19**: `POST /api/log/day_tags/tag` (scope `log:day_tags` or `all`; picks or unpicks a listed tag, today by default, `client_id`-safe, spoken `message`); `GET /api/trackers` lists the tags. Was: (`POST /api/log/day_tags/...`, docs/api.md R18) | 4 | 1 | Lets the Shortcut log tags too |
 | 8 | **Upstream issue: catch-up syncs store a night twice** in `sleep_sessions` (§4.5), with synthetic examples | 5 | 1 | Their own sleep analysis sees it; an issue, not code |
 | 9 | **Upstream PR: A2 registry entries** (alcohol, water, mindful minutes), from fresh `upstream/dev` | 4 | 2 | Long open; after item 1 |
-| 10 | **Repo root tidy:** delete or ignore `healthlog-ml-favicon-AIgenerated.jpg`; move `Discovery engine fixes.md` to the git-ignored private folder | 2 | 1 | Five minutes |
+| 10 | ~~**Repo root tidy:**~~ **done 2026-12-19** (moved to the private folder; agent worktrees ignored). Was: delete or ignore `healthlog-ml-favicon-AIgenerated.jpg`; move `Discovery engine fixes.md` to the git-ignored private folder | 2 | 1 | Five minutes |
 
 **Wave 2: correctness and privacy, then capture**
 
@@ -230,7 +230,7 @@ need ([`upgrading.md`](upgrading.md), *Folding in upstream changes*).
 
 - **Synced 2026-12-18** up to upstream #154 (merge of `upstream/dev`
   8a8db8e). Nothing waiting. TimescaleDB 2.32.1 (#145) is in his compose
-  file but live stays on 2.31 until the engine move. His new
+  file; live moved to it on 2026-12-19. His new
   `image-freshness.yml` is manual-dispatch only and publishes his images, so
   it does nothing here.
 
