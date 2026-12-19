@@ -5,7 +5,7 @@ set up a machine to work on it, and the work queue in order. Strategy is in
 [`roadmap.md`](roadmap.md), the milestone checklist in [`plan.md`](plan.md),
 risks in [`risks.md`](risks.md), rules in [`../CLAUDE.md`](../CLAUDE.md).
 
-*Last updated 2026-12-10.*
+*Last updated 2026-12-17.*
 
 > **Back from the vacation pause on 2026-10-29.** The notes from the road are in
 > [#45](https://github.com/JHenzi/healthlog-ml/issues/45) (`gh issue view 45 --comments`); what's
@@ -147,18 +147,92 @@ contract check and a refresh. HealthLog upgrades, rehearsals and rollback:
 
 ## 4. Work queue
 
+### 4.0 Ranked queue (do in this order)
+
+Everything below §4.0 merged into one list on 2026-12-17, ranked roughly by
+WSJF: value ÷ size, with the thumb on the scale for correctness fixes,
+staying in sync with upstream, and security for people who install this.
+Value 1–10, size 1 (an hour) to 8 (several sessions); the scores are quick
+guesses, not measurements. The detail for each item stays in §4.1–4.5. The
+outside review in `Discovery engine fixes.md` is fully worked through (D3a–c,
+roadmap.md; D3d is item 14), so that file can leave the repo root.
+
+**Wave 1: get in sync, make parallel work safe, quick wins**
+
+| # | Item | V | S | Why here |
+|---|---|---|---|---|
+| 1 | **Sync `upstream/dev`** (26 commits since #138: Grafana 13.3.2, Python deps, CI, README, and our own #148/#149 back). Merge branch, R1 path check, `deploy.sh healthlog build` | 8 | 2 | Everything upstream-facing (8, 9) branches from an up-to-date base; small diff now, bigger every week |
+| 2 | **TimescaleDB 2.31 → 2.32.1** (upstream #145) via `deploy.sh database`, rehearsed with rollback | 5 | 2 | Comes in with item 1; done once with the known-good procedure from 2026-11-18 |
+| 3 | **Parallel-safe tests:** `TEST_DB` override in `scripts/test.sh` (default `companion_test`), so two worktrees can test at once on the same `healthlog-testdb` | 4 | 1 | Needed before a second agent works alongside (see *Working in parallel* below) |
+| 4 | **Hardening guide** for people who install this: README *Securing it* (next to *HTTPS (required)*): the password is already mandatory (no data until `set-password`), HTTPS via `tailscale serve`, keep `127.0.0.1` binds, Tailscale ACLs/grants limiting which devices reach the port, token scopes, lockout settings, `SESSION_DAYS`, backups | 6 | 1 | Secure by default today, but undocumented; cheap |
+| 5 | **Zero-baseline changes never reported** (§4.5: `engine._changes`, `pct = 0`): a floor in day counts for yes/no series, with a stats test (R8) | 7 | 2 | A correctness bug in what Discovery reports: thumb on the scale |
+| 6 | **Day rating next to the score on `/good-days`** (does the score agree with how the day felt?) | 5 | 1 | Ratings exist since 10-21; one template change |
+| 7 | **Day tags over the API** (`POST /api/log/day_tags/...`, docs/api.md R18) | 4 | 1 | Lets the Shortcut log tags too |
+| 8 | **Upstream issue: catch-up syncs store a night twice** in `sleep_sessions` (§4.5), with synthetic examples | 5 | 1 | Their own sleep analysis sees it; an issue, not code |
+| 9 | **Upstream PR: A2 registry entries** (alcohol, water, mindful minutes), from fresh `upstream/dev` | 4 | 2 | Long open; after item 1 |
+| 10 | **Repo root tidy:** delete or ignore `healthlog-ml-favicon-AIgenerated.jpg`; move `Discovery engine fixes.md` to the git-ignored private folder | 2 | 1 | Five minutes |
+
+**Wave 2: correctness and privacy, then capture**
+
+| # | Item | V | S | Notes |
+|---|---|---|---|---|
+| 11 | **Purge a tracker or tag** (M11, redaction like the diary purge) | 5 | 2 | Privacy promise; thumb |
+| 12 | **Sleep need: rebound rule on live nights** (§4.5) | 5 | 2 | Measure with and without, then decide |
+| 13 | **Sunday "How was last week?"** reminder (B16) | 5 | 2 | Feeds the learned good-day weights |
+| 14 | **Hours worn as a series** (D3d, never a fixed covariate, R17) | 5 | 2 | Answers the wear-time questions from the review |
+| 15 | **Mood from `public.state_of_mind`** (contract entry + equality check) | 4 | 2 | Drops our own raw parse |
+| 16 | **Spans** (vacation, sick, travel) | 6 | 3 | Engine excludes span days by default |
+| 17 | **Timing piece 2** (`after_wake_min` / `before_bed_min`, B19) | 6 | 3 | |
+| 18 | **"Worth noting" driven by findings** | 6 | 3 | |
+| 19 | **README screenshots** (synthetic data, §4.5) | 4 | 2 | |
+| 20 | **Optional sign-in through Tailscale identity** (`AUTH_MODE=tailscale`: trust `Tailscale-User-Login` from `TRUSTED_PROXIES` only, allowlist of logins, password stays the default). Threat model first: anything that can reach the edge port locally could forge the header | 4 | 3 | Convenience, not hardening; item 4 is the hardening |
+| 21 | **Offline queue** in the web app (`client_id` retries are already safe) | 5 | 3 | |
+
+**Wave 3: bigger pieces** (in order): multivariate signals + Sunday summary
+push (B20, V5 S3); edit over the API, `PATCH /api/entries/{id}` (V3 S2);
+features from HealthLog's ECG / heart-rate-notification / symptom tables (V4
+S3); Explore page with the sleep overlay (V7 S5); timing piece 3 (V5 S5); M6
+within-day responses (V6 S5); M7 personal weights and next-day prediction
+(V8 S8, once ~90 rated days, around mid-January).
+
+**Parked:** weather along the route (privacy debate first), compare with
+others (M12), Settings and Experiments pages, B15 on Grafana (no more work
+on our dashboards, upstream #121 decision), almanac regions.
+
+**Yours (no code):** HAE State of Mind automation (§2.5), the Track Shortcut
+on the phone (§4.3), the midday "Day so far" tracker (roadmap D3).
+
+#### Working in parallel
+
+One person deploys; agents only build and test. The rules that keep two
+sessions from colliding:
+
+- **One slice, one branch, one worktree.** A second agent works in a git
+  worktree (`isolation: worktree`) on its own `feature/companion-*` branch,
+  never in the main checkout.
+- **Its own test database:** `TEST_DB=companion_<slice>_test
+  companion/scripts/test.sh` (item 3). The suite resets schemas, so two
+  sessions on one database break each other.
+- **Never deploy, never touch live:** no `deploy.sh`, no `docker exec` on
+  `healthlog-*` containers. The agent stops at green tests and a pushed
+  branch; the main session deploys it, checks it live, and opens the PR.
+- **Pick slices that don't overlap:** upstream sync touches root files and
+  the live stack, so it runs alone in the main session. Companion-only
+  slices with separate files (e.g. 5 in `analysis/`, 6–7 in web/API) can run
+  beside each other.
+- **Merge in order, rebase the rest:** after each merge, the other branch
+  rebases on `origin/main` and re-runs its tests before its PR.
+
 ### 4.1 Upstream (track A)
 
 Follow upstream: merge his `dev` about monthly, or sooner for something we
 need ([`upgrading.md`](upgrading.md), *Folding in upstream changes*).
 
-- **Waiting to sync (checked 2026-11-13, nothing needs a reply):** #129
-  (Grafana 13.3, an optional `grafana` compose service), #130 (TimescaleDB
-  2.31, the extension updated at container start: rehearse it), #134 (Python
-  deps, FastAPI 0.162), #136 (dashboard SQL test), #137 (his copies of our two
-  dashboards: delete his two files per the Grafana decision) and #138 (a
-  data-freshness audit section and hourly check, next to our own Overview
-  notice). #135 (Python 3.15 base) is open and ignored by him for now.
+- **Waiting to sync (checked 2026-12-17):** 26 commits on `upstream/dev`
+  since #138 (synced): #139–#141 (grafana_ro grant reverted, proxy README),
+  Dependabot #142–#146 (Python deps, Grafana 13.3.2, TimescaleDB 2.32.1), our
+  #148/#149 (HAE date range docs, duplicate-minute audit), #150, #152, #154
+  (README, OCI label, CI rebuilds). §4.0 items 1–2.
 
 - **Read API v1 (A6):** offered by the maintainer, requirements on #107. He
   mentions it again on #116 ("once that exists"). Not scheduled.
