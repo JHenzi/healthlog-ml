@@ -775,13 +775,14 @@ where the test focus sits.
 
 ## 8. CI/CD – GitHub workflows
 
-Four workflows with pinned action SHAs:
+Five workflows with pinned action SHAs:
 
 | Workflow | Trigger | Does |
 |---|---|---|
 | `test.yml` | `pull_request` **+** `workflow_call` | lint, pytest (incl. migrations against the Timescale service), smoke. Reusable so build workflows can gate on it. |
 | `dev.yml` | push to `dev` | `uses: test.yml` → only when green: build + push `:dev` and `:dev-<sha>` to **GHCR + Docker Hub**. |
-| `build.yml` | push tag `v*` (+ `workflow_dispatch`) | `uses: test.yml` → when green: build + push `:vX.Y.Z` and `:latest` to **GHCR + Docker Hub** + GitHub release (`generate_release_notes`). |
+| `build.yml` | push tag `v*` (+ `workflow_dispatch` with `VERSION`/`LATEST`/`REBUILD`) | `uses: test.yml` → when green: build + push `:vX.Y.Z` and `:latest` to **GHCR + Docker Hub** + GitHub release (`generate_release_notes`). With `VERSION` it checks out that tag and skips the tests; `REBUILD=true` also skips the GitHub release. |
+| `image-freshness.yml` | `workflow_dispatch` (external cron) | rebuilds the latest release via `build.yml` (`REBUILD=true`) when the `python:*-slim` base got a new build upstream or Debian security updates are pending in the image (`anym001/ci-workflows`; base name/digest as OCI labels). |
 | `dockerhub-readme.yml` | push to `main` touching `README.md` (+ `workflow_dispatch`) | syncs `README.md` to the Docker Hub repository description (`peter-evans/dockerhub-description`). Independent of the image build so a docs-only edit refreshes the Docker Hub page without a release. |
 
 - **Registries: GHCR + Docker Hub** (`ghcr.io/<owner>/healthlog`,
@@ -836,9 +837,11 @@ Dependabot PRs pass the same `test.yml` gate as any other PR.
 - **Out of scope, by design:** a dedicated web app, editable user data (trackers,
   diary) and write APIs beyond the HAE ingest. The core stays a single-user data
   pipeline + analysis with no outbound calls. Apps built on top of HealthLog are
-  welcome as **independent projects** in their own repositories, reading through a
-  versioned read-only API rather than the database; they own their storage, their
-  security and any external services they use.
+  welcome as **independent projects** in their own repositories; they own their
+  storage, their security and any external services they use. The database schema
+  is internal, not a contract: it changes with correctness fixes, new HAE data
+  types and performance work, so reading the tables directly is **unsupported** and
+  may break with any release.
 
 ## 11. Methodological pitfalls
 

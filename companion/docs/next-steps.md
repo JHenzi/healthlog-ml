@@ -161,7 +161,7 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 
 | # | Item | V | S | Why here |
 |---|---|---|---|---|
-| 1 | **Sync `upstream/dev`** (26 commits since #138: Grafana 13.3.2, Python deps, CI, README, and our own #148/#149 back). Merge branch, R1 path check, `deploy.sh healthlog build` | 8 | 2 | Everything upstream-facing (8, 9) branches from an up-to-date base; small diff now, bigger every week |
+| 1 | ~~**Sync `upstream/dev`**~~ **done 2026-12-18** (fork PR #90: clean merge, no migrations, HealthLog image on Python 3.15; rehearsal on the 12-18 backup: rows unchanged, contract ok). Was: (26 commits since #138: Grafana 13.3.2, Python deps, CI, README, and our own #148/#149 back). Merge branch, R1 path check, `deploy.sh healthlog build` | 8 | 2 | Everything upstream-facing (8, 9) branches from an up-to-date base; small diff now, bigger every week |
 | 2 | **TimescaleDB 2.31 → 2.32.1** (upstream #145) via `deploy.sh database`, rehearsed with rollback | 5 | 2 | Comes in with item 1; done once with the known-good procedure from 2026-11-18 |
 | 3 | **Parallel-safe tests:** `TEST_DB` override in `scripts/test.sh` (default `companion_test`), so two worktrees can test at once on the same `healthlog-testdb` | 4 | 1 | Needed before a second agent works alongside (see *Working in parallel* below) |
 | 4 | **Hardening guide** for people who install this: README *Securing it* (next to *HTTPS (required)*): the password is already mandatory (no data until `set-password`), HTTPS via `tailscale serve`, keep `127.0.0.1` binds, Tailscale ACLs/grants limiting which devices reach the port, token scopes, lockout settings, `SESSION_DAYS`, backups | 6 | 1 | Secure by default today, but undocumented; cheap |
@@ -228,11 +228,11 @@ sessions from colliding:
 Follow upstream: merge his `dev` about monthly, or sooner for something we
 need ([`upgrading.md`](upgrading.md), *Folding in upstream changes*).
 
-- **Waiting to sync (checked 2026-12-17):** 26 commits on `upstream/dev`
-  since #138 (synced): #139–#141 (grafana_ro grant reverted, proxy README),
-  Dependabot #142–#146 (Python deps, Grafana 13.3.2, TimescaleDB 2.32.1), our
-  #148/#149 (HAE date range docs, duplicate-minute audit), #150, #152, #154
-  (README, OCI label, CI rebuilds). §4.0 items 1–2.
+- **Synced 2026-12-18** up to upstream #154 (merge of `upstream/dev`
+  8a8db8e). Nothing waiting. TimescaleDB 2.32.1 (#145) is in his compose
+  file but live stays on 2.31 until the engine move. His new
+  `image-freshness.yml` is manual-dispatch only and publishes his images, so
+  it does nothing here.
 
 - **Read API v1 (A6):** offered by the maintainer, requirements on #107. He
   mentions it again on #116 ("once that exists"). Not scheduled.

@@ -1,8 +1,8 @@
 """Every SQL query of the shipped Grafana dashboards runs against the current schema.
 
 The CI ``grafana`` job proves the dashboards provision; this proves their
-queries still fit the tables and views after a migration. Each panel query and
-each query variable is rendered the way Grafana's PostgreSQL datasource renders
+queries still fit the tables and views after a migration. Each panel query,
+each query variable and each annotation query is rendered the way Grafana's PostgreSQL datasource renders
 it (template variables, then the ``$__time*`` macros) and executed on the
 migrated test database, seeded with the sample HAE payload. A query that
 references a dropped or renamed column, view or function fails here instead of
@@ -97,6 +97,10 @@ def _all_queries() -> list[Query]:
         for variable in board.get("templating", {}).get("list", []):
             if variable.get("type") == "query" and _variable_sql(variable):
                 out.append(Query(path.name, f"variable {variable['name']}", _variable_sql(variable), None))
+        for annotation in board.get("annotations", {}).get("list", []):
+            target = annotation.get("target") or {}
+            if target.get("rawSql"):
+                out.append(Query(path.name, f"annotation {annotation['name']}", target["rawSql"], target.get("format")))
         out += _panel_queries(path.name, board.get("panels", []))
     return out
 
