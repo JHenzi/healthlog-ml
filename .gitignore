@@ -47,3 +47,6 @@ HealthAutoExport-*.json
 
 # Local Claude Code permissions (may quote commands and paths)
 /.claude/settings.local.json
+
+# Claude Code agent worktrees
+/.claude/worktrees/

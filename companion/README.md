@@ -441,6 +441,72 @@ Then open `https://<host>.<tailnet>.ts.net:8443` from any device on your
 tailnet. Nothing is exposed to the internet. nginx or Caddy work the same way:
 proxy to `127.0.0.1:8020` and set `X-Forwarded-For`.
 
+## Securing it
+
+The Companion holds your health data and diary, so it starts locked down:
+
+- **No data without a password.** Until `companion set-password` has run,
+  the sign-in page only says how to set one. Passwords have at least 12
+  characters and are stored as argon2 hashes. After 5 failed attempts,
+  sign-in locks for 15 minutes, and the lock survives restarts.
+- **Sessions:** the cookie is `Secure`, `HttpOnly` and `SameSite=Strict`, and
+  every form carries a CSRF token. Setting the password again ends every
+  session.
+- **API tokens** are random, stored only as hashes, scoped, and revocable
+  one at a time ([API tokens](#api-tokens)).
+- **Nothing leaves the machine:** the web app is published on `127.0.0.1`
+  only. Everything that holds health data sits on an internal Docker network
+  with no route out; `companion/scripts/check_egress.sh` proves it on every
+  deploy. Nothing sends telemetry.
+
+That's enough on a tailnet you use alone. The checklist below hardens the
+rest, roughly in order of how much it matters.
+
+1. **Use a long password** from a password manager or a passphrase. You
+   type it rarely: a session lasts `SESSION_DAYS` (30).
+2. **Keep it off the internet.** Use `tailscale serve`, never
+   `tailscale funnel` (funnel publishes it to everyone). Leave
+   `COMPANION_BIND=127.0.0.1`. If you use nginx or Caddy instead, don't open
+   their port on your router.
+3. **Limit who on your tailnet can reach it.** By default every device on a
+   tailnet can reach every other device. If you share the tailnet (family,
+   work), add a rule in the Tailscale admin console (*Access controls*) so
+   only your own devices reach the host's HTTPS port. For example:
+   ```json
+   "grants": [
+     {"src": ["you@example.com"], "dst": ["tag:healthlog"], "ip": ["tcp:8443"]}
+   ]
+   ```
+   (Tag the server `tag:healthlog`; keep your other rules as they are.)
+4. **Mind HealthLog's own ports.** HealthLog's ingest (`8000`) and Grafana
+   (`3001`) are published on every interface, so the phone can reach them.
+   Ingest needs its API key and Grafana its admin password, but both are
+   open to your whole LAN. **Docker-published ports bypass `ufw` and most
+   host firewalls**, so a firewall rule won't close them. To narrow them,
+   publish them on the Tailscale address only (in `compose.local.yml`, e.g.
+   `"100.x.y.z:8000:8000"`), or on `127.0.0.1` behind `tailscale serve` like
+   the Companion.
+5. **Give each Shortcut the smallest token.** Use `log:<tracker>` for a
+   one-tracker Shortcut and `read` for anything that only reads. Use one
+   token per device, so a lost phone costs one revoke.
+6. **Lost or shared device:** run `companion set-password` (it ends every
+   session) and revoke that device's tokens on the Connect page. On a shared
+   computer, lower `SESSION_DAYS`. `LOGIN_MAX_FAILURES` and
+   `LOGIN_LOCKOUT_MINUTES` tune the lockout.
+7. **Protect the backups:** they hold everything. `deploy.sh` writes plain
+   database dumps to `BACKUP_DIR` (default `/mnt/backup/healthlog`). Keep
+   that folder readable by you only (`chmod 700`), on an encrypted disk. Any
+   copy that leaves the machine should be encrypted first (restic, borg or
+   age).
+8. **Keep secrets in `.env`,** never in YAML or the repo, and make it
+   readable by you only (`chmod 600 .env`).
+9. **Stay updated.** Dependabot proposes dependency and base-image updates;
+   redeploy after merging them.
+
+*Not built yet:* signing in through your Tailscale identity in place of the
+password. It's planned as an option, with the password staying the default
+([`docs/next-steps.md`](docs/next-steps.md) §4.0 item 20).
+
 ## On your iPhone
 
 Open the Companion in Safari, tap **Share → Add to Home Screen**, then open
