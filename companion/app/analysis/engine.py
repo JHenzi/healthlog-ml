@@ -318,8 +318,8 @@ def _changes(
             base = raw[(raw.index > base_end - pd.Timedelta(days=base_days)) & (raw.index <= base_end)]
             if len(recent) < C.CHANGE_MIN_FRACTION * recent_days or len(base) < C.CHANGE_MIN_FRACTION * base_days:
                 continue
-            if recent.nunique() < 2 and base.nunique() < 2:
-                continue
+            if pd.concat([recent, base]).nunique() < 2:
+                continue  # nothing moved at all (a window that is constant only within itself is still a change)
             # Mean shift with autocorrelation-aware sizes: a plain rank test on consecutive days
             # flagged ~30% of pure noise as a change (see tests/stats).
             shift = mean_shift(recent.to_numpy(), base.to_numpy(), lag1_autocorr(raw))
@@ -330,11 +330,18 @@ def _changes(
             if m is not None and is_clock(m.unit):
                 size = {"shift_min": float(recent.mean()) - base_mean, "shift_ci": [round(lo, 1), round(hi, 1)]}
             else:
-                pct = (float(recent.mean()) - base_mean) / abs(base_mean) * 100 if base_mean else 0.0
-                pct_ci = (
-                    [round(lo / abs(base_mean) * 100, 1), round(hi / abs(base_mean) * 100, 1)] if base_mean else None
-                )
-                size = {"pct": pct, "pct_ci": pct_ci}
+                if not base.any():
+                    # From none at all: no percentage exists (anything above 0 is "infinitely" more), so none is
+                    # given. The size is Cliff's delta, which here is the share of recent days above 0.
+                    size = {"from_zero": True}
+                else:
+                    pct = (float(recent.mean()) - base_mean) / abs(base_mean) * 100 if base_mean else 0.0
+                    pct_ci = (
+                        [round(lo / abs(base_mean) * 100, 1), round(hi / abs(base_mean) * 100, 1)]
+                        if base_mean
+                        else None
+                    )
+                    size = {"pct": pct, "pct_ci": pct_ci}
                 if _yes_no(raw, m):
                     # Also in days, not just a mean of 0s and 1s: "on 2 of the last 7 days" reads; "0.29" doesn't.
                     size |= {"yes_no": True, "recent_on": int(recent.sum()), "base_on": int(base.sum())}
@@ -480,6 +487,14 @@ def _passes_floor(f: Finding) -> bool:
     if f.kind == "change":
         if "shift_min" in f.details:
             return abs(f.details["shift_min"]) >= C.CHANGE_CLOCK_FLOOR_MIN and abs(f.effect) >= C.CHANGE_CLIFF_FLOOR
+        if f.details.get("yes_no") or f.details.get("from_zero"):
+            # Measured in days, not as a percentage of a mean. For a yes/no series Cliff's delta is exactly the
+            # change in the share of days it was on (recent minus before), so the floor reads "a third of the
+            # days differ": 3 of a week's 7, 10 of a month's 28. That is about what one window can measure, not
+            # about what matters: one or two days in a week can't tell a change from chance timing. (With a base
+            # above 0 the % floor is implied anyway: |pct| = |delta| / base share >= 33%.) From a zero base a count
+            # has no percentage either; delta is then the share of recent days above 0, under the same floor.
+            return abs(f.effect) >= C.CHANGE_CLIFF_FLOOR
         return abs(f.details["pct"]) >= C.CHANGE_PCT_FLOOR and abs(f.effect) >= C.CHANGE_CLIFF_FLOOR
     return f.effect >= C.WEEKDAY_ETA2_FLOOR
 

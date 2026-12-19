@@ -10,6 +10,7 @@ each check uses; the nightly job raises it.
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import os
 
 import numpy as np
@@ -281,3 +282,96 @@ def test_a_yes_no_change_carries_its_day_counts():
     assert week and week[0].details["yes_no"]
     assert (week[0].details["recent_on"], week[0].details["base_on"]) == (0, 14)
     assert "pct" in week[0].details  # the floor and the glance still read it
+
+
+# Changes from a zero baseline (next-steps §4.5): "on 5 of the last 7 days, none in the 28 before" has no percentage,
+# so it is sized and floored in days (Cliff's delta = the change in the share of days). The tag has a history before
+# the 28 empty days, as a real tracker does: days before its first entry are unknown, not 0 (R7).
+TAG = {"tag": FeatureMeta("Day: Walk", kind="count", family="t")}
+
+
+def _markov(rng: np.random.Generator, share: float, run: float) -> np.ndarray:
+    """A sticky yes/no series: on for `share` of days, in runs of `run` days on average (autocorrelated)."""
+    off, on = share / (run * (1 - share)), 1 / run
+    out = np.empty(DAYS)
+    out[0] = rng.random() < share
+    for i in range(1, DAYS):
+        out[i] = (rng.random() > on) if out[i - 1] else (rng.random() < off)
+    return out
+
+
+def _after_none(rng: np.random.Generator, recent: np.ndarray, count: bool = False) -> np.ndarray:
+    history = (rng.random(DAYS - 35) < 0.3).astype(float)
+    if count:
+        history *= rng.poisson(2, DAYS - 35) + 1
+    return np.r_[history, np.zeros(28), recent]
+
+
+def _week_change(values: np.ndarray, meta=TAG) -> list:
+    found = analyse({next(iter(meta)): _series(values)}, meta, TODAY)
+    return [f for f in found if f.kind == "change" and f.horizon == "week"]
+
+
+def test_a_yes_no_change_from_none_is_found():
+    """On most of the last 7 days after none of the 28 before: there is no % from zero, so it used to stay quiet."""
+
+    def check(seed: int) -> bool:
+        rng = np.random.default_rng(9100 + seed)
+        week = _week_change(_after_none(rng, (rng.random(7) < 0.8).astype(float)))
+        assert all(f.details["from_zero"] and f.details["base_on"] == 0 and "pct" not in f.details for f in week)
+        return bool(week)
+
+    assert _rate(check) >= 0.9
+
+
+def test_every_day_after_none_is_a_change():
+    """Both windows constant (7 of 7 after 0 of 28): the strongest change there is, once skipped as "flat"."""
+    week = _week_change(_after_none(np.random.default_rng(9150), np.ones(7)))
+    assert week and week[0].details["recent_on"] == 7 and 0 < week[0].p < 0.01
+
+
+def test_a_count_change_from_none_is_found():
+    """A count that was 0 on every day of the 28 before, then logged most days: sized by Cliff's delta (the share of
+    recent days above 0), since a percentage of 0 doesn't exist."""
+    meta = {"cups": FeatureMeta("Coffee", "cups", kind="count", family="t")}
+
+    def check(seed: int) -> bool:
+        rng = np.random.default_rng(9200 + seed)
+        recent = (rng.random(7) < 0.8) * (rng.poisson(2, 7) + 1.0)
+        week = _week_change(_after_none(rng, recent, count=True), meta)
+        assert all(f.details["from_zero"] and "pct" not in f.details for f in week)
+        return bool(week)
+
+    assert _rate(check) >= 0.85
+
+
+def test_one_or_two_days_after_none_are_never_a_change():
+    """A rare event: 1 or 2 yes days in the last week after none in the 28 before. Every placement, on several
+    histories: the day floor (a third of the window's days) keeps it quiet, however small its p."""
+    for seed in range(5):
+        for k in (1, 2):
+            for days in itertools.combinations(range(7), k):
+                recent = np.zeros(7)
+                recent[list(days)] = 1.0
+                assert not _week_change(_after_none(np.random.default_rng(9300 + seed), recent)), (seed, days)
+
+
+def test_null_rare_and_autocorrelated_yes_no_series_stay_within_the_fdr_target():
+    """Six yes/no and count series with nothing changing: rare (often none at all in a 28-day stretch) and sticky
+    (runs of days). Any reported change is false."""
+
+    def check(seed: int) -> bool:
+        rng = np.random.default_rng(9400 + seed)
+        series = {
+            "rare": (rng.random(DAYS) < 0.05).astype(float),
+            "rare2": (rng.random(DAYS) < 0.1).astype(float),
+            "sticky": _markov(rng, 0.1, 4),
+            "sticky_long": _markov(rng, 0.1, 7),
+            "sticky_often": _markov(rng, 0.3, 5),
+            "count": (rng.random(DAYS) < 0.1) * (rng.poisson(2, DAYS) + 1.0),
+        }
+        meta = {n: FeatureMeta(n, kind="count", family=f"fam_{n}") for n in series}
+        found = analyse({n: _series(v) for n, v in series.items()}, meta, TODAY)
+        return any(f.kind == "change" for f in found)
+
+    assert _rate(check) <= 0.15

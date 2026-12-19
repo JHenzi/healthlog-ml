@@ -165,7 +165,7 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 | 2 | **TimescaleDB 2.31 → 2.32.1** (upstream #145) via `deploy.sh database`, rehearsed with rollback | 5 | 2 | Comes in with item 1; done once with the known-good procedure from 2026-11-18 |
 | 3 | **Parallel-safe tests:** `TEST_DB` override in `scripts/test.sh` (default `companion_test`), so two worktrees can test at once on the same `healthlog-testdb` | 4 | 1 | Needed before a second agent works alongside (see *Working in parallel* below) |
 | 4 | **Hardening guide** for people who install this: README *Securing it* (next to *HTTPS (required)*): the password is already mandatory (no data until `set-password`), HTTPS via `tailscale serve`, keep `127.0.0.1` binds, Tailscale ACLs/grants limiting which devices reach the port, token scopes, lockout settings, `SESSION_DAYS`, backups | 6 | 1 | Secure by default today, but undocumented; cheap |
-| 5 | **Zero-baseline changes never reported** (§4.5: `engine._changes`, `pct = 0`): a floor in day counts for yes/no series, with a stats test (R8) | 7 | 2 | A correctness bug in what Discovery reports: thumb on the scale |
+| 5 | ~~**Zero-baseline changes never reported**~~ **done 2026-12-18**: yes/no and from-zero changes sized and floored in days (Cliff's δ ≥ 0.33, a third of the window's days); constant windows no longer skipped (analysis-engine.md, *Changes in days*). Was: (§4.5: `engine._changes`, `pct = 0`): a floor in day counts for yes/no series, with a stats test (R8) | 7 | 2 | A correctness bug in what Discovery reports: thumb on the scale |
 | 6 | **Day rating next to the score on `/good-days`** (does the score agree with how the day felt?) | 5 | 1 | Ratings exist since 10-21; one template change |
 | 7 | **Day tags over the API** (`POST /api/log/day_tags/...`, docs/api.md R18) | 4 | 1 | Lets the Shortcut log tags too |
 | 8 | **Upstream issue: catch-up syncs store a night twice** in `sleep_sessions` (§4.5), with synthetic examples | 5 | 1 | Their own sleep analysis sees it; an issue, not code |
@@ -417,11 +417,12 @@ issue goes into `build.py` first.
 
 ### 4.5 Found along the way (do when convenient)
 
-- **A change from a zero baseline is never reported** (found 2026-12-16,
-  building D3a). `engine._changes` sets `pct = 0` when the base window's mean
-  is 0, so "on 5 of the last 7 days, none in the 28 before" can't clear the
-  15% floor. For yes/no series the day counts are the natural size (Cliff's
-  δ is already there); decide a floor for them, with a stats test.
+- ~~**A change from a zero baseline is never reported**~~: done 2026-12-18.
+  Yes/no changes and changes from 0 on every earlier day are sized and floored
+  in days (Cliff's δ ≥ 0.33, a third of the window's days), with no % at all
+  from zero; two constant windows that differ (7 of 7 after 0 of 28) are no
+  longer skipped as flat. [`analysis-engine.md`](analysis-engine.md),
+  "Changes in days".
 
 - **Sleep need: does the rebound rule help on real nights?** (found
   2026-12-10, building B21). On synthetic nights it halves the bias only when

@@ -154,6 +154,12 @@ def change(f: Finding, meta: Mapping[str, FeatureMeta]) -> str:
             f"{shift_text(d['shift_min'])} than the {d['base_days']} days before ({value(d['base_mean'], m)}; "
             f"{_evidence(f)})."
         )
+    if d.get("from_zero"):  # no % exists from nothing at all: say so, in the series' own unit
+        return (
+            f"{m.label} over the last {d['recent_days']} days averaged {value(d['recent_mean'], m)}, "
+            f"{'up' if d['recent_mean'] > 0 else 'down'} from 0 on every one of the {d['base_days']} days before "
+            f"({_evidence(f)})."
+        )
     above = "above" if d["pct"] > 0 else "below"
     return (
         f"{m.label} over the last {d['recent_days']} days averaged {value(d['recent_mean'], m)}, "
