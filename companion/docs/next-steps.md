@@ -168,8 +168,8 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 | 5 | ~~**Zero-baseline changes never reported**~~ **done 2026-12-18**: yes/no and from-zero changes sized and floored in days (Cliff's δ ≥ 0.33, a third of the window's days); constant windows no longer skipped (analysis-engine.md, *Changes in days*). Was: (§4.5: `engine._changes`, `pct = 0`): a floor in day counts for yes/no series, with a stats test (R8) | 7 | 2 | A correctness bug in what Discovery reports: thumb on the scale |
 | 6 | ~~**Day rating next to the score on `/good-days`**~~ **done 2026-12-19**: a Rating column beside each score in the grid (blank when unrated), and from 21 days with both a rank correlation of score vs rating with its *n* and strength. Was: (does the score agree with how the day felt?) | 5 | 1 | Ratings exist since 10-21; one template change |
 | 7 | ~~**Day tags over the API**~~ **done 2026-12-19**: `POST /api/log/day_tags/tag` (scope `log:day_tags` or `all`; picks or unpicks a listed tag, today by default, `client_id`-safe, spoken `message`); `GET /api/trackers` lists the tags. Was: (`POST /api/log/day_tags/...`, docs/api.md R18) | 4 | 1 | Lets the Shortcut log tags too |
-| 8 | **Upstream issue: catch-up syncs store a night twice** in `sleep_sessions` (§4.5), with synthetic examples | 5 | 1 | Their own sleep analysis sees it; an issue, not code |
-| 9 | **Upstream PR: A2 registry entries** (alcohol, water, mindful minutes), from fresh `upstream/dev` | 4 | 2 | Long open; after item 1 |
+| 8 | ~~**Upstream issue**~~ **done 2026-12-19**: anym001/healthlog#157, asked as a question (28 overlapping same-source pairs of 113 since Default; his `sleep_nightly` copes, raw sums don't). Was: **catch-up syncs store a night twice** in `sleep_sessions` (§4.5), with synthetic examples | 5 | 1 | Their own sleep analysis sees it; an issue, not code |
+| 9 | ~~**Upstream PR**~~ **done 2026-12-19**: anym001/healthlog#156 curates `alcohol_consumption` and `underwater_temperature` (a daily *sum* of temperatures; now avg). Water and mindful minutes were already curated. Was: **A2 registry entries** (alcohol, water, mindful minutes), from fresh `upstream/dev` | 4 | 2 | Long open; after item 1 |
 | 10 | ~~**Repo root tidy:**~~ **done 2026-12-19** (moved to the private folder; agent worktrees ignored). Was: delete or ignore `healthlog-ml-favicon-AIgenerated.jpg`; move `Discovery engine fixes.md` to the git-ignored private folder | 2 | 1 | Five minutes |
 
 **Wave 2: correctness and privacy, then capture**
@@ -236,8 +236,8 @@ need ([`upgrading.md`](upgrading.md), *Folding in upstream changes*).
 
 - **Read API v1 (A6):** offered by the maintainer, requirements on #107. He
   mentions it again on #116 ("once that exists"). Not scheduled.
-- **A2 registry entries** still open: alcohol, water, mindful minutes
-  (caffeine went in with #117).
+- **A2 registry entries:** alcohol and underwater temperature offered as
+  #156 (2026-12-19); water and mindful minutes were already curated.
 - **Sanitised fixtures he asked for (#118):** a German-locale ECG export
   (classification text is probably localised) and any heart rate
   notification other than `low_heart_rate_notification`. Only when one turns
