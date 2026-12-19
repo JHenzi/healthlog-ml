@@ -500,7 +500,7 @@ that day):
 - **B17 has no backfill:** Earlier discoveries starts with the first run
   after migration 0009. The two that vanished this autumn are only in the
   nightly backups.
-- **Purge a tracker or tag (M11)** and the other items below are still open.
+- ~~**Purge a tracker or tag (M11)**~~ done 2026-12-19; the other items below are still open.
 - **Repo root:** `healthlog-ml-favicon-AIgenerated.jpg` and
   `IntelligentHVAC.png` are untracked. The icon's source is already copied
   to `docs/design/icon-source.jpg`; delete or ignore the root copies.
