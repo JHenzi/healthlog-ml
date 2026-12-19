@@ -17,6 +17,7 @@
   <p class="kicker">Logged metrics</p>
   <h1>Trackers</h1>
   <p class="muted">What you measure yourself, and tags that describe your day. Everything is compared with everything else, Apple Health included, so you can see what goes with what.</p>
+  {% if purged %}<p class="note" role="status">{{ purged }}</p>{% endif %}
 </section>
 
 <section class="card panel" aria-labelledby="yours-h">
@@ -40,7 +41,7 @@
   <h2 id="tags-h">Day tags</h2>
   <p class="muted">Your own words for what kind of day it was. Tap a tag to turn it on for today (dark is on); tap again to turn it off. Each tag is compared with everything else.</p>
   {% if tag_error %}<p class="error" role="alert">{{ tag_error }}</p>{% endif %}
-  {{ day_tags_block(day, tagged, csrf, "/trackers#tags", manage=True) }}
+  {{ day_tags_block(day, tagged, csrf, "/trackers#tags", manage=True, removed=removed_tags, backup_days=backup_days) }}
 </section>
 
 <section class="card panel" aria-labelledby="new-h" id="new">

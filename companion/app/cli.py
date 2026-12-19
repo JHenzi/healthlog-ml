@@ -8,6 +8,9 @@ companion token list
 companion token revoke ID
 companion refresh                        # seed metric settings, sync mood, rebuild daily features
 companion import-days [--apply]          # bring in another app's history: JSON on stdin (dry run without --apply)
+companion purge-tracker KEY [--yes]      # delete a tracker and its entries for good (dry run without --yes)
+companion purge-tag TAG [--yes]          # delete a day tag and every pick of it for good
+companion purge-diary DAY [--yes]        # delete a day's diary (every version) for good
 companion push keys                      # print a new VAPID key pair for .env (reminders)
 companion web                            # migrate, then serve on :8000
 companion jobs                           # run the nightly job scheduler
@@ -136,6 +139,52 @@ def _refresh(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _purge(args: argparse.Namespace) -> int:
+    """Shared by the three purge commands: plan, show, and carry out only with --yes (risks.md E5)."""
+    import datetime as dt
+
+    from . import capture, purge
+    from .models import Tracker
+
+    with session_scope() as db:
+        try:
+            if args.command == "purge-tracker":
+                tracker = db.execute(sa.select(Tracker).where(Tracker.key == args.key)).scalar_one_or_none()
+                if tracker is None:
+                    print(f"no tracker {args.key!r}", file=sys.stderr)
+                    return 1
+                plan = purge.plan_tracker(db, tracker)
+                what = f"tracker {tracker.key!r} ({len(plan.trackers)} version(s))"
+                run = lambda: purge.purge_tracker(db, tracker, source="cli")  # noqa: E731
+            elif args.command == "purge-tag":
+                tracker = capture.day_tags(db)
+                if tracker is None:
+                    print("there are no day tags", file=sys.stderr)
+                    return 1
+                plan = purge.plan_tag(db, tracker, args.tag)
+                what = f"day tag {args.tag!r}"
+                run = lambda: purge.purge_tag(db, tracker, args.tag, source="cli")  # noqa: E731
+            else:
+                day = dt.date.fromisoformat(args.day)
+                plan = purge.plan_diary_day(db, day)
+                what = f"the diary of {day.isoformat()}"
+                run = lambda: purge.purge_diary_day(db, day, source="cli")  # noqa: E731
+            print(f"{what}: {plan.entries} entries, {len(plan.client_ids)} entry ids in the event log")
+            if not args.yes:
+                print("dry run, nothing deleted: add --yes to delete it for good")
+                return 0
+            done = run()
+        except (purge.PurgeError, ValueError) as exc:
+            db.rollback()
+            print(f"nothing deleted: {exc}", file=sys.stderr)
+            return 1
+    print(
+        f"deleted for good: {done.entries} entries, {done.events} events redacted, {done.features} features, "
+        f"{done.insights} insights, {done.tokens} tokens. Backups keep it until they age out (14 days)."
+    )
+    return 0
+
+
 def _push_keys(_args: argparse.Namespace) -> int:
     from .push import generate_keys
 
@@ -189,6 +238,19 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("refresh", help="seed metric settings, sync mood, rebuild daily features").set_defaults(
         func=_refresh
     )
+
+    pt = sub.add_parser("purge-tracker", help="delete a tracker and all its entries for good (event log included)")
+    pt.add_argument("key")
+    pt.add_argument("--yes", action="store_true", help="do it (the default is a dry run)")
+    pt.set_defaults(func=_purge)
+    pg = sub.add_parser("purge-tag", help="delete a day tag and every pick of it for good (event log included)")
+    pg.add_argument("tag")
+    pg.add_argument("--yes", action="store_true", help="do it (the default is a dry run)")
+    pg.set_defaults(func=_purge)
+    pd = sub.add_parser("purge-diary", help="delete a day's diary, every version of it, for good")
+    pd.add_argument("day", help="YYYY-MM-DD (the Companion day)")
+    pd.add_argument("--yes", action="store_true", help="do it (the default is a dry run)")
+    pd.set_defaults(func=_purge)
 
     push = sub.add_parser("push", help="reminders (web push)")
     push_sub = push.add_subparsers(dest="push_command", required=True)

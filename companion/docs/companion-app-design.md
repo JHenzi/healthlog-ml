@@ -515,6 +515,15 @@ experiments     (id, name, hypothesis, intervention JSONB, outcome_features TEXT
 - `events` is the append-only log, and every other table can be rebuilt from
   it. That mirrors HealthLog's raw archive: nothing is lost, and fixes are
   re-derivations, not data surgery. Deletes are tombstone events.
+- **Purge** is the one exception to "nothing is lost", for privacy (risks.md
+  E5, `app/purge.py`): deleting a tracker, a day tag or a day's diary *for
+  good* redacts the entries' events in place (op `redacted`, empty payload,
+  `received_at` set to the purge time; `seq` and the row stay) and appends
+  one `purge` event that says what kind of thing was purged and how many
+  events, never its name. The derived rows go with them (observations, the
+  tracker and its earlier versions, features, insights naming them, settings
+  that mention them, the tracker's log-only tokens). Replay skips both ops,
+  so a rebuild after a purge gives the same state.
 - `daily_features` is a **cache**, fully rebuilt by the nightly job, so new
   feature definitions apply to all history automatically.
 

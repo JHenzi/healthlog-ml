@@ -39,6 +39,16 @@
     <textarea name="value" rows="5" maxlength="20000" aria-labelledby="diary-h">{{ diary_text }}</textarea>
     <button type="submit" class="secondary">Save</button>
   </form>
+  {% if diary_kept %}
+  <details class="danger-zone"><summary class="small">Delete this day's diary for good</summary>
+    <form method="post" action="/diary/purge" class="settings">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" value="{{ day.isoformat() }}">
+      <p class="small">Clearing the box keeps the old text in the event log. This deletes {{ day.strftime("%A") }}'s diary and every earlier version of it from there too. Backups made before today keep it until they age out, after {{ backup_days }} days. This can't be undone.</p>
+      <label class="check"><input type="checkbox" name="confirm" value="yes" required> Delete it for good</label>
+      <button type="submit" class="danger">Delete for good</button>
+    </form>
+  </details>
+  {% endif %}
 </section>
 {% for t in trackers %}
 <section class="card">
