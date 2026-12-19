@@ -166,8 +166,8 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 | 3 | **Parallel-safe tests:** `TEST_DB` override in `scripts/test.sh` (default `companion_test`), so two worktrees can test at once on the same `healthlog-testdb` | 4 | 1 | Needed before a second agent works alongside (see *Working in parallel* below) |
 | 4 | **Hardening guide** for people who install this: README *Securing it* (next to *HTTPS (required)*): the password is already mandatory (no data until `set-password`), HTTPS via `tailscale serve`, keep `127.0.0.1` binds, Tailscale ACLs/grants limiting which devices reach the port, token scopes, lockout settings, `SESSION_DAYS`, backups | 6 | 1 | Secure by default today, but undocumented; cheap |
 | 5 | ~~**Zero-baseline changes never reported**~~ **done 2026-12-18**: yes/no and from-zero changes sized and floored in days (Cliff's δ ≥ 0.33, a third of the window's days); constant windows no longer skipped (analysis-engine.md, *Changes in days*). Was: (§4.5: `engine._changes`, `pct = 0`): a floor in day counts for yes/no series, with a stats test (R8) | 7 | 2 | A correctness bug in what Discovery reports: thumb on the scale |
-| 6 | **Day rating next to the score on `/good-days`** (does the score agree with how the day felt?) | 5 | 1 | Ratings exist since 10-21; one template change |
-| 7 | **Day tags over the API** (`POST /api/log/day_tags/...`, docs/api.md R18) | 4 | 1 | Lets the Shortcut log tags too |
+| 6 | ~~**Day rating next to the score on `/good-days`**~~ **done 2026-12-19**: a Rating column beside each score in the grid (blank when unrated), and from 21 days with both a rank correlation of score vs rating with its *n* and strength. Was: (does the score agree with how the day felt?) | 5 | 1 | Ratings exist since 10-21; one template change |
+| 7 | ~~**Day tags over the API**~~ **done 2026-12-19**: `POST /api/log/day_tags/tag` (scope `log:day_tags` or `all`; picks or unpicks a listed tag, today by default, `client_id`-safe, spoken `message`); `GET /api/trackers` lists the tags. Was: (`POST /api/log/day_tags/...`, docs/api.md R18) | 4 | 1 | Lets the Shortcut log tags too |
 | 8 | **Upstream issue: catch-up syncs store a night twice** in `sleep_sessions` (§4.5), with synthetic examples | 5 | 1 | Their own sleep analysis sees it; an issue, not code |
 | 9 | **Upstream PR: A2 registry entries** (alcohol, water, mindful minutes), from fresh `upstream/dev` | 4 | 2 | Long open; after item 1 |
 | 10 | **Repo root tidy:** delete or ignore `healthlog-ml-favicon-AIgenerated.jpg`; move `Discovery engine fixes.md` to the git-ignored private folder | 2 | 1 | Five minutes |
@@ -291,8 +291,9 @@ need ([`upgrading.md`](upgrading.md), *Folding in upstream changes*).
   engine excludes span days by default.
 - The Apple Health *Log Health Sample* recipes doc. (Ideas on the Trackers
   page are done.)
-- **Day tags from the Shortcut and the API:** the web app toggles them
-  (`POST /log/day_tags/tag`); the API doesn't log tags yet.
+- ~~**Day tags from the Shortcut and the API:** the web app toggles them
+  (`POST /log/day_tags/tag`); the API doesn't log tags yet.~~ Done
+  2026-12-19: `POST /api/log/day_tags/tag` (docs/api.md).
 - **Minutes after waking** for time-of-day trackers, once sleep history is
   complete (§2.3).
 
@@ -390,8 +391,9 @@ issue goes into `build.py` first.
     score, anchored on your own rating of the day, sits next to it and is
     shown only when it predicts better (analysis-engine.md, "Learned
     weights"). Anchored on the built-in day rating (since 2026-10-21).
-  - **Day rating follow-ups:** show it next to the score on `/good-days`
-    (does the computed score agree with how the day felt?); an evening
+  - **Day rating follow-ups:** ~~show it next to the score on `/good-days`
+    (does the computed score agree with how the day felt?)~~ (done
+    2026-12-19); an evening
     Shortcut for `POST /api/log/day_rating`; a reminder once M11 has push.
   - **Compare with others** (M12, roadmap B13): offline reference figures,
     an anonymous summary, and others' to compare with. How summaries are

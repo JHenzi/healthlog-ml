@@ -15,6 +15,11 @@
   <h2>The last {{ g.recent|length }} days</h2>
   <p class="muted small">Each part ranked against your own history: 0 is your lowest day, 100 your highest.</p>
   {{ days_grid(g.recent) }}
+  {% if g.agreement %}
+  <p class="muted small">Score and your rating{% if g.agreement.rho >= 0 %} go up and down together{% else %} tend to move in opposite directions{% endif %}: rank correlation {{ "%.2f"|format(g.agreement.rho) }} ({{ g.agreement.strength }}) over the {{ g.agreement.n }} days with both. A plain comparison, not a tested finding.</p>
+  {% elif g.both %}
+  <p class="muted small">How well the score agrees with your rating shows once {{ min_paired }} days have both ({{ g.both }} so far).</p>
+  {% endif %}
   {% if blind %}<p class="muted small">Yesterday stays blank until you <a href="/">look back on it</a>, so its score can't sway your answer.</p>{% endif %}
 </section>
 

@@ -81,6 +81,90 @@ def test_tracker_list_needs_read(client, db, coffee):
     assert [t["key"] for t in client.get("/api/trackers", headers=_bearer(read)).json()["trackers"]] == ["coffee"]
 
 
+# --- day tags over the API ----------------------------------------------------
+
+
+@pytest.fixture
+def day_tags(db):
+    return capture.add_day_tags(db, ["Travel", "Meeting heavy"])
+
+
+def _picked(db, tracker) -> list[Observation]:
+    rows = select(Observation).where(Observation.tracker_id == tracker.id, Observation.deleted.is_(False))
+    return [o for o in db.execute(rows).scalars() if o.value_num != 0]
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"), [("all", 201), ("log:day_tags", 201), ("log:coffee", 403), ("read", 403)]
+)
+def test_day_tag_scope_matrix(client, db, day_tags, scope, expected):
+    raw, _ = auth.create_token(db, "t", scope)
+    assert client.post("/api/log/day_tags/tag", json={"tag": "Travel"}, headers=_bearer(raw)).status_code == expected
+
+
+def test_day_tag_needs_a_token(client, day_tags):
+    assert client.post("/api/log/day_tags/tag", json={"tag": "Travel"}).status_code == 401
+
+
+def test_day_tag_picks_today_and_a_repeat_changes_nothing(client, db, day_tags):
+    raw, _ = auth.create_token(db, "t", "log:day_tags")
+    cid = str(uuid.uuid4())
+    first = client.post("/api/log/day_tags/tag", json={"tag": "meeting heavy", "client_id": cid}, headers=_bearer(raw))
+    assert first.status_code == 201
+    reply = first.json()
+    assert reply["tag"] == "meeting_heavy" and reply["on"] is True and reply["changed"] is True
+    assert reply["message"] == "Tagged today: Meeting heavy"
+    retry = client.post("/api/log/day_tags/tag", json={"tag": "meeting heavy", "client_id": cid}, headers=_bearer(raw))
+    assert retry.status_code == 200 and retry.json()["changed"] is False
+    again = client.post("/api/log/day_tags/tag", json={"tag": "Meeting heavy"}, headers=_bearer(raw))
+    assert again.status_code == 200 and again.json()["message"] == "Meeting heavy was already tagged today"
+    assert len(_picked(db, day_tags)) == 1
+    off = client.post("/api/log/day_tags/tag", json={"tag": "Meeting heavy", "on": False}, headers=_bearer(raw))
+    assert (
+        off.status_code == 200 and off.json()["on"] is False and off.json()["message"] == "Took Meeting heavy off today"
+    )
+    assert _picked(db, day_tags) == []
+
+
+def test_day_tag_on_an_earlier_day_and_never_the_future(client, db, day_tags):
+    raw, _ = auth.create_token(db, "t", "all")
+    today = dt.date.fromisoformat(
+        client.post("/api/log/day_tags/tag", json={"tag": "Travel"}, headers=_bearer(raw)).json()["day"]
+    )
+    earlier = today - dt.timedelta(days=3)
+    reply = client.post(
+        "/api/log/day_tags/tag", json={"tag": "Travel", "day": earlier.isoformat()}, headers=_bearer(raw)
+    )
+    assert reply.status_code == 201 and reply.json()["day"] == earlier.isoformat()
+    assert {o.day for o in _picked(db, day_tags)} == {today, earlier}
+    future = (today + dt.timedelta(days=1)).isoformat()
+    assert (
+        client.post("/api/log/day_tags/tag", json={"tag": "Travel", "day": future}, headers=_bearer(raw)).status_code
+        == 422
+    )
+
+
+def test_an_unknown_day_tag_is_404_and_not_created(client, db, day_tags):
+    raw, _ = auth.create_token(db, "t", "all")
+    reply = client.post("/api/log/day_tags/tag", json={"tag": "Surprise"}, headers=_bearer(raw))
+    assert reply.status_code == 404 and "Travel, Meeting heavy" in reply.json()["detail"]
+    db.refresh(day_tags)
+    assert day_tags.tags == ["Travel", "Meeting heavy"] and _picked(db, day_tags) == []
+
+
+def test_without_day_tags_the_reply_says_none_yet(client, db):
+    raw, _ = auth.create_token(db, "t", "all")
+    reply = client.post("/api/log/day_tags/tag", json={"tag": "Travel"}, headers=_bearer(raw))
+    assert reply.status_code == 404 and "none yet" in reply.json()["detail"]
+    assert capture.day_tags(db) is None
+
+
+def test_the_tracker_list_carries_the_day_tags(client, db, day_tags):
+    raw, _ = auth.create_token(db, "read", "read")
+    listed = {t["key"]: t for t in client.get("/api/trackers", headers=_bearer(raw)).json()["trackers"]}
+    assert listed["day_tags"]["tags"] == ["Travel", "Meeting heavy"]
+
+
 # --- pages ------------------------------------------------------------------
 
 

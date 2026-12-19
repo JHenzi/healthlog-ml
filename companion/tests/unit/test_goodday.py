@@ -80,3 +80,29 @@ def test_the_view_shows_parts_best_days_and_what_they_have_in_common():
     (c,) = v.common
     assert (c.label, c.n_best, c.n_rest) == ("HRV", 5, 15)
     assert c.best == pytest.approx(34.0) and c.rest == pytest.approx(14.0)
+
+
+def test_the_view_shows_the_day_rating_beside_the_score_and_blank_when_unrated():
+    n = 30
+    series = {
+        "hl.step_count": _days([float(i) for i in range(n)]),
+        "sleep.total_h": _days([7.0 + i / 10 for i in range(n)]),
+        # Rated on every day but yesterday; ratings rise with the score.
+        "rating.evening": dict(list(_days([1.0 + i * 9 / (n - 1) for i in range(n)]).items())[:-1]),
+    }
+    v = goodday.view(series, {}, [], TODAY)
+    assert v.yesterday.score is not None and v.yesterday.rating is None  # not rated: None, never 0 (R7)
+    assert v.recent[1].rating == pytest.approx(1.0 + (n - 2) * 9 / (n - 1))
+    assert v.both == n - 1
+    assert v.agreement is not None and v.agreement.n == n - 1
+    assert v.agreement.rho == pytest.approx(1.0) and v.agreement.strength == "strong"
+
+
+def test_agreement_needs_the_engines_minimum_paired_days_and_varying_ratings():
+    n = goodday.MIN_PAIRED_DAYS
+    day_scores = scores({"hl.step_count": _days([float(i) for i in range(n)]), "sleep.total_h": _days([7.0] * n)})
+    ratings = _days([float(1 + i % 10) for i in range(n)])
+    assert goodday.agreement(day_scores, dict(list(ratings.items())[1:])) is None  # one day short
+    found = goodday.agreement(day_scores, ratings)
+    assert found is not None and found.n == n
+    assert goodday.agreement(day_scores, _days([5.0] * n)) is None  # a constant rating has no ranks

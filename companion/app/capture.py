@@ -386,6 +386,62 @@ def diary_text(db: Session, day: dt.date) -> str:
     return (current[-1].value_text or "") if current else ""
 
 
+def _picked(db: Session, tracker: Tracker, slug: str, day: dt.date) -> list[uuid.UUID]:
+    rows = db.execute(
+        sa.select(Observation.client_id).where(
+            Observation.tracker_id == tracker.id,
+            Observation.day == day,
+            Observation.tag == slug,
+            Observation.deleted.is_(False),
+            _IS_PICK,
+        )
+    )
+    return list(rows.scalars())
+
+
+def set_tag(
+    db: Session,
+    tracker: Tracker,
+    tag: str,
+    day: dt.date,
+    on: bool,
+    *,
+    observed_at: dt.datetime | None,
+    client_id: uuid.UUID | None = None,
+    source: str,
+    zone: ZoneInfo,
+    boundary: dt.time,
+) -> bool:
+    """Pick (``on``) or unpick a tag for ``day``; returns whether anything changed.
+
+    Only the tracker's own tags are accepted. Setting the state it already has changes nothing, and so does a
+    ``client_id`` already logged (a retried request), so an API call can be repeated safely.
+    """
+    if tracker.archived:
+        raise TrackerInputError("this tracker is archived")
+    slug = parse_tag(spec_of(tracker), tag)
+    if client_id is not None and db.get(Observation, client_id) is not None:
+        return False
+    picked = _picked(db, tracker, slug, day)
+    if bool(picked) == on:
+        return False
+    if not on:
+        for cid in picked:
+            delete(db, cid, source=source)
+        return True
+    now = now_utc()
+    when = observed_at or now
+    check_time(when, now)
+    if local_day(when, zone, boundary) != day:
+        raise TrackerInputError("the time isn't on that day")
+    for cid in _tag_off_entries(db, tracker, slug, day):
+        delete(db, cid, source=source)
+    payload = {"tracker": tracker.key, "observed_at": when.isoformat(), "value_num": None, "value_text": None}
+    event = _append(db, "log", client_id or uuid.uuid4(), payload | {"tag": slug}, source)
+    apply(db, event, {tracker.key: tracker}, zone, boundary)
+    return True
+
+
 def toggle_tag(
     db: Session,
     tracker: Tracker,
@@ -400,36 +456,9 @@ def toggle_tag(
     """Pick a tag for ``day``, or unpick it if it's already picked. Returns whether it's now picked."""
     if tracker.archived:
         raise TrackerInputError("this tracker is archived")
-    slug = parse_tag(spec_of(tracker), tag)
-    picked = (
-        db.execute(
-            sa.select(Observation.client_id).where(
-                Observation.tracker_id == tracker.id,
-                Observation.day == day,
-                Observation.tag == slug,
-                Observation.deleted.is_(False),
-                _IS_PICK,
-            )
-        )
-        .scalars()
-        .all()
-    )
-    if picked:
-        for client_id in picked:
-            delete(db, client_id, source=source)
-        return False
-    for client_id in _tag_off_entries(db, tracker, slug, day):
-        delete(db, client_id, source=source)
-    now = now_utc()
-    when = observed_at or now
-    check_time(when, now)
-    if local_day(when, zone, boundary) != day:
-        raise TrackerInputError("the time isn't on that day")
-    client_id = uuid.uuid4()
-    payload = {"tracker": tracker.key, "observed_at": when.isoformat(), "value_num": None, "value_text": None}
-    event = _append(db, "log", client_id, payload | {"tag": slug}, source)
-    apply(db, event, {tracker.key: tracker}, zone, boundary)
-    return True
+    on = not _picked(db, tracker, parse_tag(spec_of(tracker), tag), day)
+    set_tag(db, tracker, tag, day, on, observed_at=observed_at, source=source, zone=zone, boundary=boundary)
+    return on
 
 
 def tags_for_day(db: Session, day: dt.date) -> dict[int, set[str]]:

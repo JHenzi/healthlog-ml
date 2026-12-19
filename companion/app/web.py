@@ -476,6 +476,7 @@ def good_days_page(
             "fmt": metrics_view.fmt,
             "min_parts": goodday.MIN_PARTS,
             "min_scored": goodday.MIN_SCORED_DAYS,
+            "min_paired": goodday.MIN_PAIRED_DAYS,
             "preliminary_days": PRELIMINARY_DAYS,
             "csrf": session.csrf_token,
         },

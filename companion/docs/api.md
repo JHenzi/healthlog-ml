@@ -27,7 +27,7 @@ A token has one scope:
 | Scope | Allows |
 |---|---|
 | `read` | every `GET` route |
-| `log:<tracker_key>` | `POST /api/log/<tracker_key>` for that one tracker, nothing else |
+| `log:<tracker_key>` | `POST /api/log/<tracker_key>` for that one tracker, nothing else (`log:day_tags`: `POST /api/log/day_tags/tag`) |
 | `all` | everything, including deleting entries |
 
 Create them on a tracker's **Set up** panel (`log:<key>` tokens) or with the
@@ -48,7 +48,7 @@ as is.
 |---|---|
 | 401 | no token, or it's wrong or revoked |
 | 403 | the token's scope doesn't allow this |
-| 404 | no such tracker or entry |
+| 404 | no such tracker, entry or day tag |
 | 422 | the value doesn't fit the tracker (e.g. a rating of 11), a time more than 5 minutes ahead, or a malformed body |
 
 ## Routes
@@ -117,11 +117,13 @@ record, `weight` is the night's share of the debt.
 
 Scope `read`. The trackers that aren't archived, for a Shortcut's *Choose
 from List*. `scale` is `[min, max]` for ratings, `options` the choices for a
-pick-one.
+pick-one, `tags` the day's tags on the `day_tags` tracker (`null` elsewhere).
 
 ```json
 {"trackers": [{"key": "coffee", "name": "Coffee", "type": "count", "unit": "cups",
-  "scale": null, "options": null, "pinned": true}]}
+  "scale": null, "options": null, "tags": null, "pinned": true},
+ {"key": "day_tags", "name": "Day", "type": "tags", "unit": null,
+  "scale": null, "options": null, "tags": ["Travel", "Meeting heavy"], "pinned": true}]}
 ```
 
 ### `POST /api/log/<tracker_key>`
@@ -171,7 +173,44 @@ curl -X POST -H "Authorization: Bearer hlc_…" -H "Content-Type: application/js
 - The next-morning look back (`day_rating_lookback`) is about the day before,
   so it's refused here (422). Log it on the Overview.
 
-Day tags can't be logged through the API yet (next-steps §4.3).
+Day tags have their own route, below.
+
+### `POST /api/log/day_tags/tag`
+
+Scope `log:day_tags` or `all`. Tag the day with one of your day tags, as
+tapping its chip does on the Overview.
+
+```json
+{"tag": "Travel", "on": true, "day": "2026-10-21", "client_id": "5f1c…", "source": "shortcut"}
+```
+
+- `tag` (required): one of the tags already on your list, matched without
+  regard to case or punctuation (`meeting heavy` finds *Meeting heavy*). An
+  unknown tag is `404` and is not created: add new tags in the app. The
+  `detail` lists the tags you have, so Siri can read them out.
+- `on`: `true` (default) picks the tag, `false` takes it off the day.
+- `day`: the day to tag (`YYYY-MM-DD`), default today by the day boundary.
+  An earlier day is stamped at midday; a future day is `422`.
+- `client_id` makes a retry safe; `source` as for `/api/log/<tracker_key>`.
+
+Unlike the chip on the Overview this is not a toggle: picking a tag that is
+already picked changes nothing, so running the Shortcut twice is harmless.
+
+Reply: `201` when the tag was picked, `200` when nothing changed (already
+in that state, or the `client_id` was already logged) or it was taken off.
+`message` is meant to be spoken back.
+
+```json
+{"tracker": "day_tags", "tag": "travel", "name": "Travel", "day": "2026-10-21",
+ "on": true, "changed": true, "message": "Tagged today: Travel"}
+```
+
+```bash
+curl -X POST -H "Authorization: Bearer hlc_…" -H "Content-Type: application/json" \
+  -d '{"tag": "Travel"}' https://<host>:8443/api/log/day_tags/tag
+```
+
+A token for day tags only: `companion token create "Tags" --scope log:day_tags`.
 
 ### `DELETE /api/entries/<client_id>`
 
