@@ -95,6 +95,28 @@ for a plain median), because it drops nights above the median and keeps the
 deficit nights below it. Which world the owner's nights resemble is
 unmeasured; the v2 regression (§4.3) is the way to find out.
 
+**Measured on live nights (2026-12-19), rule kept.** On 86 nights
+(2026-09-24 → 12-19) the owner's nights show no rebound: the 22 nights the
+rule marks ran a median 6 min *under* the window's median (36% above it),
+the debt owed doesn't predict the next night (Spearman ρ −0.02, n 22;
+regression slope −0.04 h per h owed, p 0.92, n 81), and after a long night
+the next two mostly stayed short. The rule moves the need up by 4 min on
+average over the last 60 days (10 min at most), because the nights it drops
+are often short ones still inside a short stretch.
+
+A third synthetic world settles whether that's a bias: deficit stretches with
+**no rebound**. There every median reads low (the deficits pull it down):
+plain −8.2 min, the rule −7.1 min, so dropping marked nights corrects a
+little rather than inflating. We also tried a gate that turns the rule on only
+when the marked nights run longer than ordinary ones (one-sided Mann-Whitney,
+p < 0.05, short nights left out of both groups). Over 200 seeds per world it
+opened 52% (debt rebound), 62% (short rebound) and 7% (no rebound), and its
+error matched the plain rule's in the first two worlds (+2.7 vs +2.4,
+−5.6 vs −5.7 min) and was slightly worse in the third (−8.4 vs −7.1). It
+can't tell the debt-rebound world (where the rule helps) from the
+short-rebound one (where it hurts), so it wasn't built. Revisit with the v2
+regression (§4.3).
+
 ### 4.2 Override
 
 A setting `sleep_need_h` (empty by default). When set, it replaces the
@@ -259,8 +281,8 @@ night (last night once it has arrived, else the newest on record).
 3. Push timing: tied to your lights-out time (default) or a fixed clock time?
 4. Should naps count toward paying debt back? (Default yes, as the sleep
    totals count them.)
-5. *New:* keep the rebound rule (§4.1 step 2), given it helps only when
-   rebounds outlast the deficit? Default kept, as specified.
+5. Keep the rebound rule (§4.1 step 2)? **Decided 2026-12-19: kept**, after
+   measuring it on live nights (§4.1, "Measured on live nights").
 
 ## 12. As-built notes (2026-12-10)
 

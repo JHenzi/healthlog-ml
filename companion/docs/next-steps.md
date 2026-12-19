@@ -177,7 +177,7 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 | # | Item | V | S | Notes |
 |---|---|---|---|---|
 | 11 | ~~**Purge a tracker or tag**~~ **done 2026-12-19**: `app/purge.py` redacts the entries' events in place (op `redacted`, empty payload) plus one nameless `purge` event, and drops every derived row (observations, tracker and earlier versions, features, insights, settings, log-only tokens); *Delete for good* on the tracker page (typed name), the tag list (removed tags too) and a day's diary; `companion purge-tracker` / `purge-tag` / `purge-diary`; migration 0011. Was: (M11, redaction like the diary purge) | 5 | 2 | Privacy promise; thumb |
-| 12 | **Sleep need: rebound rule on live nights** (§4.5) | 5 | 2 | Measure with and without, then decide |
+| 12 | ~~**Sleep need: rebound rule on live nights**~~ **done 2026-12-19**: no measurable rebound on live nights; the rule adds 4 min on average (10 at most), and in a no-rebound world it corrects slightly rather than inflating. A data-driven gate matched it without beating it, so rule kept (sleep-debt.md §4.1, §11 item 5). Was: (§4.5) | 5 | 2 | Measure with and without, then decide |
 | 13 | **Sunday "How was last week?"** reminder (B16) | 5 | 2 | Feeds the learned good-day weights |
 | 14 | **Hours worn as a series** (D3d, never a fixed covariate, R17) | 5 | 2 | Answers the wear-time questions from the review |
 | 15 | **Mood from `public.state_of_mind`** (contract entry + equality check) | 4 | 2 | Drops our own raw parse |
@@ -426,7 +426,9 @@ issue goes into `build.py` first.
   longer skipped as flat. [`analysis-engine.md`](analysis-engine.md),
   "Changes in days".
 
-- **Sleep need: does the rebound rule help on real nights?** (found
+- ~~**Sleep need: does the rebound rule help on real nights?**~~ Done
+  2026-12-19: measured, rule kept (§4.0 item 12, [`sleep-debt.md`](sleep-debt.md)
+  §4.1). The v2 regression stays open. Was: (found
   2026-12-10, building B21). On synthetic nights it halves the bias only when
   rebound sleep outlasts the deficit; with 1–2 long rebound nights it pulls
   the need low instead ([`sleep-debt.md`](sleep-debt.md) §4.1). The stats test
