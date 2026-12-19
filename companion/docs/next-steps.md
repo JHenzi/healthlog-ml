@@ -152,13 +152,11 @@ contract check and a refresh. HealthLog upgrades, rehearsals and rollback:
 Follow upstream: merge his `dev` about monthly, or sooner for something we
 need ([`upgrading.md`](upgrading.md), *Folding in upstream changes*).
 
-- **Waiting to sync (checked 2026-11-13, nothing needs a reply):** #129
-  (Grafana 13.3, an optional `grafana` compose service), #130 (TimescaleDB
-  2.31, the extension updated at container start: rehearse it), #134 (Python
-  deps, FastAPI 0.162), #136 (dashboard SQL test), #137 (his copies of our two
-  dashboards: delete his two files per the Grafana decision) and #138 (a
-  data-freshness audit section and hourly check, next to our own Overview
-  notice). #135 (Python 3.15 base) is open and ignored by him for now.
+- **Synced 2026-12-18** up to upstream #154 (merge of `upstream/dev`
+  8a8db8e). Nothing waiting. TimescaleDB 2.32.1 (#145) is in his compose
+  file but live stays on 2.31 until the engine move. His new
+  `image-freshness.yml` is manual-dispatch only and publishes his images, so
+  it does nothing here.
 
 - **Read API v1 (A6):** offered by the maintainer, requirements on #107. He
   mentions it again on #116 ("once that exists"). Not scheduled.
