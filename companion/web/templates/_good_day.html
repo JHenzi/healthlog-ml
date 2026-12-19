@@ -14,11 +14,12 @@
 </ul>
 {% endmacro %}
 
-{# Recent days as a grid: a row per day, the score then each part, every cell coloured by its band. #}
+{# Recent days as a grid: a row per day, the score, your own rating of the day (1–10, left uncoloured: it is yours,
+   not a rank), then each part coloured by its band. A day you didn't rate is left blank, never 0 (R7). #}
 {% macro days_grid(days) %}
 <div class="gd-grid-wrap">
 <table class="gd-grid">
-  <thead><tr><th scope="col">Day</th><th scope="col">Score</th>{% for p in days[0].parts %}<th scope="col">{{ p.label }}</th>{% endfor %}</tr></thead>
+  <thead><tr><th scope="col">Day</th><th scope="col">Score</th><th scope="col" title="How was today? (your evening rating, 1–10)">Rating</th>{% for p in days[0].parts %}<th scope="col">{{ p.label }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for d in days %}
   <tr>
@@ -28,6 +29,7 @@
     {% else %}
     <td class="gd-cell gd-missing" title="not scored">–</td>
     {% endif %}
+    {% if d.rating is not none %}<td class="gd-cell gd-rating" title="your rating: {{ d.rating|round|int }} of 10">{{ d.rating|round|int }}</td>{% else %}<td class="gd-cell gd-rating gd-unrated" title="not rated"></td>{% endif %}
     {% for p in d.parts %}
     {% if p.value is not none %}<td class="gd-cell {{ band(p.value) }}">{{ p.value|round|int }}</td>{% else %}<td class="gd-cell gd-missing" title="no data">–</td>{% endif %}
     {% endfor %}
@@ -36,5 +38,5 @@
   </tbody>
 </table>
 </div>
-<p class="gd-key muted small"><span class="gd-cell gd-b0">low</span><span class="gd-cell gd-b2">usual</span><span class="gd-cell gd-b4">high</span> for you · <span class="gd-cell gd-missing">–</span> no data</p>
+<p class="gd-key muted small"><span class="gd-cell gd-b0">low</span><span class="gd-cell gd-b2">usual</span><span class="gd-cell gd-b4">high</span> for you · <span class="gd-cell gd-missing">–</span> no data · Rating: how you rated the day, 1–10 (blank: not rated)</p>
 {% endmacro %}

@@ -17,7 +17,7 @@ from .config import get_settings
 from .db import get_db
 from .models import ApiToken, EarlierInsight, Insight, Observation, Tracker
 from .timeutil import current_day
-from .trackers import TrackerInputError
+from .trackers import DAY_TAGS_KEY, TrackerInputError, tag_slug
 
 router = APIRouter(prefix="/api")
 
@@ -190,6 +190,72 @@ def log_entry(key: str, body: LogRequest, request: Request, response: Response, 
     }
 
 
+class TagRequest(BaseModel):
+    """Pick (``on``, the default) or unpick one of the day's tags; ``day`` defaults to today (``DAY_BOUNDARY``)."""
+
+    tag: str = Field(min_length=1, max_length=200)
+    on: bool = True
+    day: dt.date | None = None
+    client_id: uuid.UUID | None = None
+    source: str = Field(default="api", max_length=32)
+
+
+@router.post("/log/day_tags/tag")
+def log_day_tag(body: TagRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+    """Tag the day, as the Overview's tag chips do; only tags already on the list (no surprise tags)."""
+    token = _bearer(request, db)
+    if not auth.scope_allows(token.scope, f"log:{DAY_TAGS_KEY}"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "token scope does not allow logging day tags")
+    tracker = capture.day_tags(db)
+    known = {tag_slug(t): t for t in (tracker.tags or ())} if tracker is not None and not tracker.archived else {}
+    slug = tag_slug(body.tag)
+    if slug not in known:
+        listed = ", ".join(known.values()) or "none yet"
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"no day tag {body.tag!r}; add it in the app first (tags: {listed})"
+        )
+    settings = get_settings()
+    today_ = current_day(dt.datetime.now(dt.UTC), settings.zone, settings.day_boundary)
+    day = body.day or today_
+    if day > today_:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "that day is in the future")
+    # Today: stamped now. An earlier day: midday, so the entry lands on that day (as on the pages).
+    observed_at = None if day == today_ else dt.datetime.combine(day, dt.time(12), tzinfo=settings.zone)
+    try:
+        changed = capture.set_tag(
+            db,
+            tracker,
+            slug,
+            day,
+            body.on,
+            observed_at=observed_at,
+            client_id=body.client_id,
+            source=body.source,
+            zone=settings.zone,
+            boundary=settings.day_boundary,
+        )
+    except TrackerInputError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    db.commit()
+    on = slug in capture.tags_for_day(db, day).get(tracker.id, set())
+    response.status_code = status.HTTP_201_CREATED if changed and on else status.HTTP_200_OK
+    name = known[slug]
+    when = "today" if day == today_ else f"{day:%b %-d}"
+    if changed:
+        message = f"Tagged {when}: {name}" if on else f"Took {name} off {when}"
+    else:
+        message = f"{name} was already tagged {when}" if on else f"{name} wasn't tagged {when}"
+    return {
+        "tracker": DAY_TAGS_KEY,
+        "tag": slug,
+        "name": name,
+        "day": day.isoformat(),
+        "on": on,
+        "changed": changed,
+        "message": message,
+    }
+
+
 @router.get("/trackers")
 def list_trackers(db: Session = Depends(get_db), _token: ApiToken = Depends(require_scope("read"))) -> dict:
     rows = db.execute(sa.select(Tracker).where(Tracker.archived.is_(False)).order_by(Tracker.name)).scalars()
@@ -202,6 +268,7 @@ def list_trackers(db: Session = Depends(get_db), _token: ApiToken = Depends(requ
                 "unit": t.unit,
                 "scale": [t.scale_min, t.scale_max] if t.type == "scale" else None,
                 "options": list(t.options or []) if t.type == "choice" else None,
+                "tags": list(t.tags or []) if t.type == "tags" else None,
                 "pinned": t.pinned,
             }
             for t in rows

@@ -87,3 +87,36 @@ def test_without_scores_the_page_says_what_it_needs(signed_in):
     html = signed_in.get("/good-days").text
     assert "Nothing stands out yet" in html and "needs at least 12" in html
     assert "No score for yesterday" in signed_in.get("/").text
+
+
+def test_the_grid_shows_the_day_rating_blank_when_unrated(signed_in, scored, db):
+    settings = get_settings()
+    today = current_day(now_utc(), settings.zone, settings.day_boundary)
+    db.add(
+        FeatureDef(
+            feature=dayrating.EVENING, label="Day rating (evening)", unit=None, source="rating", kind="continuous"
+        )
+    )
+    for k in range(2, 21):  # rated every scored day but yesterday
+        db.add(DailyFeature(day=today - dt.timedelta(days=k), feature=dayrating.EVENING, value=float(1 + k % 10)))
+    db.flush()
+    html = signed_in.get("/good-days").text
+    assert ">Rating</th>" in html
+    assert 'class="gd-cell gd-rating gd-unrated" title="not rated"></td>' in html  # blank, not 0 (R7)
+    assert 'title="your rating: 3 of 10">3</td>' in html  # two days ago: 1 + 2 % 10
+    assert "over the 19 days with both" not in html  # fewer than the minimum paired days
+    assert "shows once 21 days have both (19 so far)" in html
+
+
+def test_enough_rated_days_get_an_agreement_line_with_its_n(signed_in, db):
+    settings = get_settings()
+    today = current_day(now_utc(), settings.zone, settings.day_boundary)
+    for feature in ("hl.step_count", "sleep.total_h", dayrating.EVENING):
+        db.add(FeatureDef(feature=feature, label=feature, unit=None, source="test", kind="continuous"))
+        for k in range(1, 26):
+            value = float(1 + (25 - k) * 9 / 24) if feature == dayrating.EVENING else float(30 - k)
+            db.add(DailyFeature(day=today - dt.timedelta(days=k), feature=feature, value=value))
+    db.flush()
+    html = signed_in.get("/good-days").text
+    assert "go up and down together: rank correlation 1.00 (strong) over the 25 days with both" in html
+    assert "not a tested finding" in html

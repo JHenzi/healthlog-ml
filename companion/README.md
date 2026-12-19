@@ -180,8 +180,10 @@ never tested against sleep in Discovery. Design and validation:
   for links over days a bar per day 0–7 showing when the link peaks.
 - **Good days**: a score per day from four equally weighted parts (active,
   sleep, water, mood), each ranked against your own history. A grid of the
-  last two weeks coloured low → high, **your best days** (the top quarter),
-  and **what your best days have in common**: series the analysis linked to
+  last two weeks coloured low → high, with your evening day rating beside
+  each score (blank on a day you didn't rate) and, from 21 days with both,
+  how closely score and rating agree (with its *n*); **your best days** (the
+  top quarter), and **what your best days have in common**: series the analysis linked to
   the score, with their typical value on best days vs the rest.
 - Runs every night at 04:15, within 15 minutes of new HealthLog data
   arriving, or **Run it now**. Overview tells you when it's behind (with
@@ -553,6 +555,10 @@ curl -X POST -H "Authorization: Bearer hlc_…" -H "Content-Type: application/js
 - `GET /api/trackers` (a `read` token) lists trackers.
 - `POST /api/log/day_rating` logs tonight's day rating without any setup. The
   next-morning look back is about the day before, so it's logged on the pages.
+- `POST /api/log/day_tags/tag` with `{"tag": "Travel"}` tags today with one
+  of your day tags (scope `log:day_tags` or `all`; `"on": false` takes it
+  off, `"day"` picks an earlier day). Only tags already on your list; an
+  unknown one is refused, not created. Repeating it changes nothing.
 - `DELETE /api/entries/<client_id>` (scope `all`) removes an entry.
 
 **Missing is not zero.** An unlogged count or yes/no tracker counts as 0

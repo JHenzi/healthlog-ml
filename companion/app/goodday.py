@@ -15,7 +15,9 @@ left out, never counted as 0. Higher counts as better for every part, because th
 can move a little as more days arrive.
 
 The score is a daily feature like any other (``goodday.score``): the engine tests it against every series except
-the families it is built from, which are linked to it by definition (R17). Pure, apart from ``load_view``.
+the families it is built from, which are linked to it by definition (R17). The page shows the evening day rating
+("How was today?") beside each score, and once enough days have both, how closely the two agree: does the
+computed score match how the day felt? Pure, apart from ``load_view``.
 """
 
 from __future__ import annotations
@@ -26,8 +28,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import sqlalchemy as sa
+from scipy import stats
 from sqlalchemy.orm import Session
 
+from . import dayrating
+from .analysis.constants import MIN_PAIRED_DAYS
+from .analysis.pure import strength
 from .models import DailyFeature, FeatureDef, Insight
 
 FEATURE = "goodday.score"
@@ -127,6 +133,17 @@ class Day:
     score: float | None
     parts: tuple[Part, ...]
     best: bool
+    rating: float | None = None  # the evening day rating (1–10); None when the day wasn't rated (R7)
+
+
+@dataclass(frozen=True)
+class Agreement:
+    """How closely the score and the evening day rating agree: a plain Spearman rank correlation over the days
+    with both (descriptive, not a tested finding; the engine tests the pair like any other)."""
+
+    rho: float
+    n: int
+    strength: str
 
 
 @dataclass(frozen=True)
@@ -152,12 +169,32 @@ class GoodDayView:
     best: tuple[dt.date, ...]  # newest first
     common: tuple[Common, ...]
     present: tuple[str, ...]  # part labels with enough data to count
+    agreement: Agreement | None = None
+    both: int = 0  # days with a score and a rating
 
 
-def _day(day: dt.date, day_scores: Mapping[dt.date, DayScore], best: set[dt.date]) -> Day:
+def _day(
+    day: dt.date,
+    day_scores: Mapping[dt.date, DayScore],
+    best: set[dt.date],
+    ratings: Mapping[dt.date, float] | None = None,
+) -> Day:
     s = day_scores.get(day)
     parts = tuple(Part(key, label, s.parts.get(key) if s else None) for key, label, _ in PARTS)
-    return Day(day, s.score if s else None, parts, day in best)
+    return Day(day, s.score if s else None, parts, day in best, (ratings or {}).get(day))
+
+
+def agreement(day_scores: Mapping[dt.date, DayScore], ratings: Mapping[dt.date, float]) -> Agreement | None:
+    """Score vs rating over the days with both; none before ``MIN_PAIRED_DAYS`` (the engine's floor for a pair)."""
+    days = sorted(day_scores.keys() & ratings.keys())
+    if len(days) < MIN_PAIRED_DAYS:
+        return None
+    x = [day_scores[d].score for d in days]
+    y = [ratings[d] for d in days]
+    if len(set(x)) < 2 or len(set(y)) < 2:
+        return None  # a constant series has no ranks to compare
+    rho = float(stats.spearmanr(x, y).statistic)
+    return Agreement(rho, len(days), strength(rho))
 
 
 def _median(values: list[float]) -> float | None:
@@ -202,10 +239,11 @@ def view(
 ) -> GoodDayView:
     day_scores = scores(series)
     threshold, best = best_days(day_scores)
+    ratings = series.get(dayrating.EVENING, {})
     yesterday = today - dt.timedelta(days=1)
-    y = _day(yesterday, day_scores, best)
+    y = _day(yesterday, day_scores, best, ratings)
     rank = rank_of(y.score, day_scores) if y.score is not None else None
-    recent = tuple(_day(yesterday - dt.timedelta(days=k), day_scores, best) for k in range(RECENT_DAYS))
+    recent = tuple(_day(yesterday - dt.timedelta(days=k), day_scores, best, ratings) for k in range(RECENT_DAYS))
     present = tuple(
         label for _, label, features in PARTS if any(len(series.get(f, {})) >= MIN_COMPONENT_DAYS for f in features)
     )
@@ -218,6 +256,8 @@ def view(
         tuple(sorted(best, reverse=True)),
         common(insights, series, defs, day_scores, best),
         present,
+        agreement(day_scores, ratings),
+        len(day_scores.keys() & ratings.keys()),
     )
 
 
@@ -231,7 +271,7 @@ def load_view(db: Session, today: dt.date, blind: bool = False) -> GoodDayView:
         ).scalars()
     )
     others = {i.feature_b if i.feature_a == FEATURE else i.feature_a for i in insights} - {None}
-    wanted = [*COMPONENTS, *others]
+    wanted = [*COMPONENTS, dayrating.EVENING, *others]
     series: dict[str, dict[dt.date, float]] = {}
     rows = db.execute(
         sa.select(DailyFeature.feature, DailyFeature.day, DailyFeature.value).where(
