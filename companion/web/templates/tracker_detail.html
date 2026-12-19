@@ -75,4 +75,19 @@
   {% else %}<p class="muted">Nothing logged yet.</p>{% endif %}
   </details>
 </section>
+
+{% if purge %}
+<section class="card danger-zone" aria-labelledby="purge-h">
+  <details><summary><strong id="purge-h">Delete for good</strong> <span class="muted small">{{ t.name }} and {{ purge.entries }} {{ "entry" if purge.entries == 1 else "entries" }}</span></summary>
+  <p>Archiving keeps the history in the analysis. This deletes {{ t.name }}{% if earlier_versions %} and its {{ earlier_versions|length }} earlier {{ "version" if earlier_versions|length == 1 else "versions" }}{% endif %} with every entry, including the copies kept in the event log: their values, notes and times are blanked there, so nothing can bring them back. What remains is a note that a tracker was deleted, without its name. Its features and discoveries go too, and so do its log-only tokens.</p>
+  <p class="muted small">Nightly backups made before today still hold it until they age out, after {{ backup_days }} days. This can't be undone.</p>
+  <form method="post" action="/trackers/{{ t.key }}/purge" class="settings">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="purge-confirm">Type <strong>{{ t.name }}</strong> to confirm</label>
+    <input id="purge-confirm" name="confirm" required autocomplete="off" spellcheck="false">
+    <button type="submit" class="danger">Delete {{ t.name }} for good</button>
+  </form>
+  </details>
+</section>
+{% endif %}
 {% endblock %}

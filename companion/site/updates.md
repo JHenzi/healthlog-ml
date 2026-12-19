@@ -3,6 +3,17 @@
 Newest first. Status is `pending` until the change is on henzis.com, then
 `published YYYY-MM-DD`. See `README.md` for what belongs here.
 
+## 2026-12 — Delete for good
+Status: pending
+
+Archiving a tracker or removing a tag keeps its history, on purpose. Now there
+is also *Delete for good*, for a tracker, a day tag or a day's diary: the
+entries go, and their copies in the event log are blanked in place, so nothing
+can rebuild them; the log keeps only a note that something was purged, without
+its name. Backups age out after 14 days. A test plants made-up values and text,
+purges them, and checks every table of the database for them. Candidate for the
+privacy section.
+
 ## 2026-12 — Changes from zero are reported, in days
 Status: pending
 

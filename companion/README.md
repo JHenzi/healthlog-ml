@@ -262,6 +262,18 @@ day ratings, your trackers and tags, weather and the almanac.
   makes a successor, so history never silently changes meaning (R12).
 - **Every entry is kept**: an append-only event log is the source of truth.
   Undo leaves a tombstone, and every daily series can be rebuilt from it.
+  Archiving a tracker or removing a day tag keeps its history in the
+  analysis too.
+- **Delete for good** when the entries themselves must go: a tracker's page
+  (archived or not) and the day-tag list (*Edit list*, removed tags
+  included) have a **Delete for good** step, and the daily log has one for
+  a day's diary. It asks you to type the tracker's name or tick a box, then
+  deletes the entries, earlier versions included, and blanks their events
+  in the log (values, text, times and names), so nothing can rebuild them;
+  the log only notes that something was purged. Their features and
+  discoveries go too. Nightly backups made before keep them until they age
+  out (14 days). Same from the CLI: `companion purge-tracker`, `purge-tag`,
+  `purge-diary`.
 - **History is editable**: a tracker's History lists every entry with
   **edit** (day, time, value) and **delete**. A fix is a new event next to
   the original, so nothing is overwritten. A rating, yes/no, pick-one or
@@ -589,6 +601,9 @@ curl -H "Authorization: Bearer hlc_…" https://<host>:8443/api/today
 | `companion set-password [--stdin]` | set the operator password (signs out all sessions) |
 | `companion token create NAME --scope …` / `list` / `revoke ID` | manage API tokens |
 | `companion push keys` | print a new VAPID key pair for `.env` (reminders) |
+| `companion purge-tracker KEY [--yes]` | delete a tracker, its earlier versions and all their entries for good, the event log included (risks.md E5). A dry run that shows the counts unless `--yes` |
+| `companion purge-tag TAG [--yes]` | delete a day tag and every day it was picked for good, and take it off the list (also a tag already removed). Dry run unless `--yes` |
+| `companion purge-diary YYYY-MM-DD [--yes]` | delete a day's diary and every earlier version of its text for good. Dry run unless `--yes` |
 | `companion import-days [--apply]` | bring in another app's day-by-day tags, trackers and notes from JSON on stdin (format: `app/importer.py`). A dry run unless `--apply`; repeatable, and a day you logged here keeps your entry |
 | `companion refresh` | seed metric settings from HealthLog, copy new State of Mind entries, load the weather file, rebuild the daily feature table, run the insight engine (also nightly at 04:15, every 15 minutes when HealthLog has received new data, and *Run it now* on Discovery) |
 | `companion web` | migrate, then serve on port 8000 (the `companion-web` service) |

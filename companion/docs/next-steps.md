@@ -176,7 +176,7 @@ roadmap.md; D3d is item 14), so that file can leave the repo root.
 
 | # | Item | V | S | Notes |
 |---|---|---|---|---|
-| 11 | **Purge a tracker or tag** (M11, redaction like the diary purge) | 5 | 2 | Privacy promise; thumb |
+| 11 | ~~**Purge a tracker or tag**~~ **done 2026-12-19**: `app/purge.py` redacts the entries' events in place (op `redacted`, empty payload) plus one nameless `purge` event, and drops every derived row (observations, tracker and earlier versions, features, insights, settings, log-only tokens); *Delete for good* on the tracker page (typed name), the tag list (removed tags too) and a day's diary; `companion purge-tracker` / `purge-tag` / `purge-diary`; migration 0011. Was: (M11, redaction like the diary purge) | 5 | 2 | Privacy promise; thumb |
 | 12 | **Sleep need: rebound rule on live nights** (§4.5) | 5 | 2 | Measure with and without, then decide |
 | 13 | **Sunday "How was last week?"** reminder (B16) | 5 | 2 | Feeds the learned good-day weights |
 | 14 | **Hours worn as a series** (D3d, never a fixed covariate, R17) | 5 | 2 | Answers the wear-time questions from the review |
@@ -552,11 +552,11 @@ that day):
   on 10/23, HAE delivered about 9 oz. Check Apple Health → Water for that
   day to see which side drops the rest.
 
-- **Purge a tracker or tag (plan M11):** removing a tag or archiving a
+- ~~**Purge a tracker or tag (plan M11):** removing a tag or archiving a
   tracker keeps its history (fixed 2026-10-20: removed tags used to vanish
   from the analysis, archived trackers kept getting zeros). Offer an explicit
   "delete its entries too" with a confirmation, built on the same redaction
-  as the diary purge (risks.md E5).
+  as the diary purge (risks.md E5).~~ **done 2026-12-19** (item 11).
 
 - **Features from HealthLog's new tables:** heart rate notifications and ECGs
   (counts per day, ECG average HR), symptoms (present or not, by slug, once

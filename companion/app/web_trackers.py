@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from . import auth, capture, dayrating, shortcut_prompt
+from . import auth, capture, dayrating, purge, shortcut_prompt
 from .config import get_settings
 from .db import get_db
 from .models import ApiToken, Observation, Tracker, WebSession
@@ -78,6 +78,11 @@ IDEAS = (
     ),
 )
 IDEAS_BY_SLUG = {slugify(i["name"]): i for _, ideas in IDEAS for i in ideas}
+# Fixed texts after a purge, picked by a word in the URL (the URL never carries text that is shown).
+PURGED_NOTICES = {
+    "tracker": "Deleted for good, with all its entries.",
+    "tag": "Tag deleted for good, with every day it was on.",
+}
 
 
 def _csrf_ok(session: WebSession, csrf: str) -> bool:
@@ -134,6 +139,7 @@ def trackers_page(
     form: dict | None = None,
     idea: str = "",
     tag_error: str = "",
+    purged: str = "",
 ) -> Response:
     if (redirect := _signed_in(session)) is not None:
         return redirect
@@ -150,6 +156,9 @@ def trackers_page(
             "archived": [t for t in rows if t.archived and not _built_in(t.key)],
             "day": day,
             "tagged": capture.tags_for_day(db, _today()).get(day.id, set()) if day else set(),
+            "removed_tags": purge.removed_tags(db, day),
+            "purged": PURGED_NOTICES.get(purged, ""),
+            "backup_days": purge.BACKUP_DAYS,
             "type_labels": TYPE_LABELS,
             "type_hints": list(TYPE_HINTS.items()),
             "common_types": COMMON_TYPES,
@@ -271,6 +280,7 @@ def _render_detail(
     )
     tokens = db.execute(sa.select(ApiToken).where(ApiToken.scope == f"log:{key}").order_by(ApiToken.id)).scalars().all()
     successor = db.get(Tracker, tracker.successor_id) if tracker.successor_id else None
+    purge_plan = purge.plan_tracker(db, tracker) if purge.can_purge(key) else None
     base_url = public_base_url(
         request.url.scheme,
         request.headers.get("host") or request.url.netloc,
@@ -300,6 +310,9 @@ def _render_detail(
                 token=new_token,
             ),
             "successor": successor,
+            "purge": purge_plan,
+            "earlier_versions": [t for t in purge_plan.trackers if t.id != tracker.id] if purge_plan else [],
+            "backup_days": purge.BACKUP_DAYS,
             "tagged": capture.tags_for_day(db, _today()).get(tracker.id, set()),
             "state": day_state(db, _today()).get(tracker.id),
             "type_labels": TYPE_LABELS,
@@ -410,6 +423,97 @@ def remove_day_tag(
     capture.remove_day_tag(db, tag)
     db.commit()
     return RedirectResponse("/trackers#tags", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/trackers/{key}/purge")
+def purge_tracker(
+    key: str,
+    request: Request,
+    csrf: str = Form(""),
+    confirm: str = Form(""),
+    session: WebSession | None = Depends(current_session),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete a tracker and all its entries for good, the event log included (risks.md E5). Typed confirmation."""
+    if (redirect := _signed_in(session)) is not None:
+        return redirect
+    if not _csrf_ok(session, csrf):
+        return _forbidden()
+    tracker = _tracker_or_404(db, key)
+    if tracker is None:
+        return Response("No such tracker", status_code=status.HTTP_404_NOT_FOUND)
+    if not purge.confirmed(confirm, tracker.name):
+        return _render_detail(
+            key, request, session, db, error="Type the tracker's name to confirm. Nothing was deleted."
+        )
+    try:
+        purge.purge_tracker(db, tracker, source="web")
+    except purge.PurgeError as exc:
+        db.rollback()
+        return _render_detail(key, request, session, db, error=str(exc))
+    db.commit()
+    return RedirectResponse("/trackers?purged=tracker", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/day-tags/purge")
+def purge_day_tag(
+    csrf: str = Form(""),
+    tag: str = Form(""),
+    confirm: str = Form(""),
+    session: WebSession | None = Depends(current_session),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete every day a tag was picked, the event log included, and take it off the list (risks.md E5)."""
+    if (redirect := _signed_in(session)) is not None:
+        return redirect
+    if not _csrf_ok(session, csrf):
+        return _forbidden()
+    tracker = capture.day_tags(db)
+    if confirm != "yes":
+        error = "Tick the box to confirm. Nothing was deleted."
+    elif tracker is None:
+        error = "there are no day tags yet"
+    else:
+        try:
+            purge.purge_tag(db, tracker, tag, source="web")
+        except purge.PurgeError as exc:
+            db.rollback()
+            error = str(exc)
+        else:
+            db.commit()
+            return RedirectResponse("/trackers?purged=tag#tags", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(f"/trackers?tag_error={error[:200]}#tags", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/diary/purge")
+def purge_diary_day(
+    csrf: str = Form(""),
+    day: str = Form(""),
+    confirm: str = Form(""),
+    session: WebSession | None = Depends(current_session),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete a day's diary and every earlier version of its text for good (risks.md E5)."""
+    if (redirect := _signed_in(session)) is not None:
+        return redirect
+    if not _csrf_ok(session, csrf):
+        return _forbidden()
+    try:
+        the_day = dt.date.fromisoformat(day)
+    except ValueError:
+        return Response("Bad day", status_code=status.HTTP_400_BAD_REQUEST)
+    target = f"/review?day={the_day.isoformat()}"
+    if confirm != "yes":
+        return RedirectResponse(
+            f"{target}&error=Tick the box to confirm. Nothing was deleted.", status_code=status.HTTP_303_SEE_OTHER
+        )
+    try:
+        purge.purge_diary_day(db, the_day, source="web")
+    except purge.PurgeError as exc:
+        db.rollback()
+        return RedirectResponse(f"{target}&error={str(exc)[:200]}", status_code=status.HTTP_303_SEE_OTHER)
+    db.commit()
+    return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/trackers/{key}/version")
@@ -768,6 +872,8 @@ def review_page(
             "reviewed": capture.is_reviewed(db, the_day),
             "rating": rating_card(db, the_day),
             "diary_text": capture.diary_text(db, the_day),
+            "diary_kept": bool(purge.plan_diary_day(db, the_day).client_ids),
+            "backup_days": purge.BACKUP_DAYS,
             "csrf": session.csrf_token,
             "error": error,
             "new_id": lambda: str(uuid.uuid4()),

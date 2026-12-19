@@ -214,7 +214,7 @@ class Event(Base):
     seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     received_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     client_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
-    op: Mapped[str] = mapped_column(Text)  # log | edit | delete | review | unreview
+    op: Mapped[str] = mapped_column(Text)  # log | edit | delete | review | unreview | redacted | purge
     payload: Mapped[dict] = mapped_column(JSONB)
     source: Mapped[str] = mapped_column(Text)
 

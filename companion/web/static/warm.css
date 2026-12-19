@@ -164,3 +164,11 @@ a.brand { color: var(--color-accent-strong); }
 .pin { border-radius: var(--radius-sm); background: var(--color-bg); border-color: var(--color-hairline); }
 .pin.dir-up, .pin.dir-down { background: var(--color-accent-tint); border-color: transparent; }
 .pin .tile-value strong { font-family: var(--font-display); font-weight: 600; }
+
+/* Purge ("delete for good"): clay, not the moss of everyday actions, and always behind an open/confirm step. */
+:root { --color-danger: #a4472f; }
+@media (prefers-color-scheme: dark) { :root { --color-danger: #e0896f; } }
+button.danger { background: var(--color-danger); border-color: var(--color-danger); color: var(--color-on-accent); }
+button.danger:hover { background: color-mix(in srgb, var(--color-danger) 85%, var(--color-text)); }
+.danger-zone summary { color: var(--color-danger); }
+.danger-zone[open] { border-left: 3px solid var(--color-danger); padding-left: 0.75rem; }

@@ -61,8 +61,11 @@ milestone.
 - **Never logged:** the password (correct or not), session cookies, API tokens.
 - **A deleted entry stays in the event log** as a log event followed by a
   delete (a tombstone), so derived tables can be rebuilt. That includes diary
-  text: clearing or changing an entry keeps the old text in the log until
-  `purge` exists (M11).
+  text: clearing or changing an entry keeps the old text in the log. To
+  remove it for real, **delete for good** (a tracker, a day tag, or a day's
+  diary; `app/purge.py`): the events are blanked in place and only a note
+  that something was purged remains. Backups made before keep it until they
+  age out (14 days).
   A test captures the logs during login and API calls and checks for them.
 - **No language model** sees anything yet. When narration arrives, diary text
   will be excluded unless you opt in (R11).

@@ -5,7 +5,8 @@ applied to the derived tables (``observations``, ``day_reviews``).
 ``rebuild`` replays the whole log, so derived state can always be recreated,
 and a test checks that replaying gives the same state as the incremental path
 (risks.md B10). Logging is idempotent on the client id, so a retried Shortcut
-or an offline queue never doubles an entry (B7). Deletes are tombstones.
+or an offline queue never doubles an entry (B7). Deletes are tombstones; deleting for good is a purge
+(``purge.py``), which redacts the events in place.
 """
 
 from __future__ import annotations
@@ -106,7 +107,7 @@ def add_day_tags(db: Session, names: list[str]) -> Tracker:
 
 
 def remove_day_tag(db: Session, name: str) -> None:
-    """Take a tag off the list. Its past entries stay in the event log."""
+    """Take a tag off the list. Its past entries stay in the event log (``purge.purge_tag`` deletes them)."""
     tracker = day_tags(db)
     if tracker is not None:
         update_tracker(db, tracker, tags=[t for t in tracker.tags or () if tag_slug(t) != tag_slug(name)])
@@ -190,6 +191,7 @@ def apply(db: Session, event: Event, trackers: dict[str, Tracker], zone: ZoneInf
             db.add(DayReview(day=day, completed_at=event.received_at or now_utc()))
     elif event.op == "unreview":
         db.execute(sa.delete(DayReview).where(DayReview.day == dt.date.fromisoformat(p["day"])))
+    # "redacted" (a purged entry's event, emptied) and "purge" (the record of one) change nothing (purge.py).
     db.flush()
 
 
