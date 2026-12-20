@@ -284,7 +284,7 @@ def test_a_yes_no_change_carries_its_day_counts():
     assert "pct" in week[0].details  # the floor and the glance still read it
 
 
-# Changes from a zero baseline (next-steps §4.5): "on 5 of the last 7 days, none in the 28 before" has no percentage,
+# Changes from a zero baseline (docs/completed.md, 2026-12-18): "on 5 of the last 7 days, none in the 28 before" has no percentage,
 # so it is sized and floored in days (Cliff's delta = the change in the share of days). The tag has a history before
 # the 28 empty days, as a real tracker does: days before its first entry are unknown, not 0 (R7).
 TAG = {"tag": FeatureMeta("Day: Walk", kind="count", family="t")}
